@@ -82,9 +82,9 @@
 .dashboard-response input{width:100%;border:1px solid #aeb7a9;background:white;color:var(--ink);font:13px var(--mono);padding:8px 10px}
 @media(max-width:1215px){.dashboard-grid{grid-template-columns:1fr}}
 @media(max-width:520px){.admin-main{padding-block:26px 38px}.dashboard-table th,.dashboard-table td{padding-inline:7px}.site-navigation .nav-link{font-size:11px}}
-.team-identity{color:#375632;font-size:clamp(16px,2vw,23px);font-weight:800;letter-spacing:-.04em}
-.team-title-row{display:flex;align-items:center;gap:clamp(10px,2vw,24px);margin:12px 0 18px}
-.team-title-row h1{flex:0 1 auto;min-width:0;margin:0;font-size:clamp(40px,6.2vw,86px);line-height:1.08}
+.team-title-row{display:flex;align-items:center;gap:clamp(10px,2vw,24px);margin:0 0 14px}
+.team-title-row h1{min-width:0;margin:0;color:#375632;font-size:clamp(38px,5.4vw,72px);font-weight:800;line-height:1.12}
+.team-project-title{margin:0 0 10px;font-size:clamp(23px,3.1vw,40px);line-height:1.2;letter-spacing:-.045em;overflow-wrap:anywhere}
 .team-edit-button{flex:0 0 auto;white-space:nowrap}
 .team-edit-panel{margin:22px 0 0}
 .team-edit-panel .project-controls{margin:0}

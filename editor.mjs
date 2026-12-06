@@ -1,6 +1,6 @@
-import { GITHUB_URL_MAX, LIMITS, coverSource } from './project-rules.mjs?v=2026-9'
-import { mergeProject, projectFields } from './project-data.mjs?v=2026-9'
-import { compressCover } from './cover-image.mjs?v=2026-9'
+import { GITHUB_URL_MAX, LIMITS, coverSource } from './project-rules.mjs?v=2026-10'
+import { mergeProject, projectFields } from './project-data.mjs?v=2026-10'
+import { compressCover } from './cover-image.mjs?v=2026-10'
 
 export const ADMIN_SESSION_KEY = 'architectureArchive:admin'
 
@@ -276,7 +276,7 @@ export function projectControls(el, team, backend, onSaved) {
     session.replaceChildren(el('p', 'form-help', admin ? '관리자로 편집 중' : '팀원으로 편집 중'), logout)
     if (admin) {
       const dashboard = el('a', 'project-action secondary', '전체 팀 관리')
-      dashboard.href = 'admin.html?v=2026-9'
+      dashboard.href = 'admin.html?v=2026-10'
       session.append(dashboard)
     }
 

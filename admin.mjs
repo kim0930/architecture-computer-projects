@@ -1,7 +1,7 @@
-import { connectArchive } from './archive-backend.mjs?v=2026-9'
-import { ADMIN_SESSION_KEY, keepEditToken, newTeamCode, readEditToken, showTeamCode } from './editor.mjs?v=2026-9'
-import { GITHUB_URL_MAX } from './project-rules.mjs?v=2026-9'
-import { githubSubmission } from './project-data.mjs?v=2026-9'
+import { connectArchive } from './archive-backend.mjs?v=2026-10'
+import { ADMIN_SESSION_KEY, keepEditToken, newTeamCode, readEditToken, showTeamCode } from './editor.mjs?v=2026-10'
+import { GITHUB_URL_MAX } from './project-rules.mjs?v=2026-10'
+import { githubSubmission } from './project-data.mjs?v=2026-10'
 
 const content = document.querySelector('#admin-content')
 const logout = document.querySelector('#admin-logout')
@@ -26,7 +26,7 @@ function renderRow(team, backend, token, onChange) {
   const heading = el('th')
   heading.scope = 'row'
   const link = el('a', '', `${team.number}팀`)
-  link.href = `team.html?id=${encodeURIComponent(team.id)}&v=2026-9`
+  link.href = `team.html?id=${encodeURIComponent(team.id)}&v=2026-10`
   link.setAttribute('aria-label', `${label} 상세 페이지`)
   heading.append(link, el('small', 'dashboard-team-title', team.title))
 
@@ -213,7 +213,7 @@ function loginForm(login, message = '') {
 }
 
 async function start() {
-  const [backend, response] = await Promise.all([connectArchive(), fetch('projects.json?v=2026-9', { cache: 'no-cache' })])
+  const [backend, response] = await Promise.all([connectArchive(), fetch('projects.json?v=2026-10', { cache: 'no-cache' })])
   if (!backend || !response.ok) throw new Error('관리자 화면을 불러올 수 없습니다. 새로고침해 주세요.')
   const { teams } = await response.json()
   const login = async token => {
