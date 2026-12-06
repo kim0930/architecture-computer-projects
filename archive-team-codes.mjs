@@ -44,7 +44,11 @@ export async function openTeamCode(team, token, revision, box) {
 
 export async function updateTeamAccess(backend, team, token, revision, enabled) {
   const code = enabled ? encodeHex(crypto.getRandomValues(new Uint8Array(24))) : ''
-  const box = enabled ? await sealTeamCode(team, token, revision + 1, code) : undefined
+  let box
+  if (enabled) {
+    const vaultKey = await backend.readVaultKey(token) || token
+    box = await sealTeamCode(team, vaultKey, revision + 1, code)
+  }
   const access = await backend.saveAccess(team, token, revision, enabled, code, box)
   return { access, code }
 }

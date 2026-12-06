@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict'
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, randomUUID, webcrypto } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
+import { makeAdminCredential, prepareAdminToken } from '../archive-admin-auth.mjs'
+import { openTeamCode, sealTeamCode, updateTeamAccess } from '../archive-team-codes.mjs'
+
+globalThis.crypto ??= webcrypto
 
 const source = await readFile(new URL('../AppsScript/Code.gs', import.meta.url), 'utf8')
 const id = 'team-01'
@@ -514,4 +518,103 @@ test('comments and likes stay with their target year and can be added from a dif
   assert.equal(later.activity.comments[0].text, '2027년 댓글')
   site.post({ id: 'team-02', action: 'access', year: 2027, revision: 1, enabled: false })
   assert.equal(site.post({ action: 'like', year: 2026 }, teamCode).code, 'forbidden')
+})
+
+test('admins can read and delete one comment in one year without removing its like', () => {
+  const site = fixture()
+  const actor = 'team-02'
+  const original = '이 프로젝트의 첫 댓글입니다.'
+  const later = '다음 해에 남긴 댓글입니다.'
+  site.post({ id: actor, action: 'access', revision: 0, enabled: true, code: teamCode })
+  site.post({ action: 'createYear', year: 2027, front: 1, back: 0 })
+  site.post({ action: 'like' }, teamCode)
+  site.post({ action: 'comment', comment: original }, teamCode)
+  site.post({ action: 'comment', year: 2027, comment: later }, teamCode)
+
+  assert.deepEqual(site.post({ action: 'dashboard', year: 2026 }).activity, {
+    counts: { [id]: { likes: 1, comments: 1 } },
+  })
+  assert.deepEqual(site.post({ action: 'dashboard', year: 2027 }).activity, {
+    counts: { [id]: { likes: 0, comments: 1 } },
+  })
+  assert.equal(site.post({ action: 'adminComments' }, teamCode).code, 'forbidden')
+  const { activity } = site.post({ action: 'adminComments' })
+  assert.equal(activity.comments.length, 1)
+  assert.equal(activity.comments[0].text, original)
+  assert.ok(activity.comments[0].date)
+  const commentId = activity.comments[0].id
+  const remove = { action: 'deleteComment', commentId }
+  assert.equal(site.post(remove, teamCode).code, 'forbidden')
+  assert.equal(site.post({ ...remove, commentId: '2026:team-02:incorrect' }).code, 'invalid')
+  assert.equal(site.post({ ...remove, year: 2027, id: actor }).code, 'invalid')
+  assert.equal(site.post({ ...remove, id: 'team-03' }).ok, true)
+  assert.equal(site.post({ action: 'adminComments' }).activity.comments.length, 1)
+
+  const cleared = { counts: { [id]: { likes: 1, comments: 0 } }, comments: [] }
+  assert.deepEqual(site.post(remove).activity, cleared)
+  assert.deepEqual(site.post(remove).activity, cleared)
+  assert.deepEqual(site.get({ parameter: { id, year: '2026', detail: '1' } }).activity, cleared)
+  assert.deepEqual(site.get({ parameter: { year: '2026' } }).activity.counts, cleared.counts)
+  assert.equal(site.get({ parameter: { id, year: '2027' } }).activity.comments[0].text, later)
+  assert.ok(!site.store.get('engagement:2026:team-01:2026:team-02').includes(original))
+  assert.equal(site.post({ action: 'like' }, teamCode).already, true)
+  assert.equal(site.post({ action: 'comment', comment: original }, teamCode).code, 'duplicate')
+  site.post({ id: actor, action: 'access', revision: 1, enabled: true, code: newCode })
+  assert.equal(site.post({ action: 'comment', comment: original }, newCode).code, 'duplicate')
+})
+
+test('admin password rotation revokes old login keys and preserves existing and newly issued team codes', async () => {
+  const site = fixture()
+  const team = { id, year: 2026 }
+  const oldBox = await sealTeamCode(team, site.admin, 1, teamCode)
+  assert.equal(site.post({ action: 'access', revision: 0, enabled: true, code: teamCode, codeBox: oldBox }).ok, true)
+  const params = { parameter: { adminPassword: '1' } }
+  const backend = {
+    readAdminSalt: async () => site.get(params).salt,
+    readVaultKey: async token => site.post({ action: 'adminVault' }, token).vaultKey,
+    saveAccess: async (team, token, revision, enabled, code, codeBox) => (
+      site.post({ action: 'access', ...team, revision, enabled, code, codeBox }, token).access
+    ),
+  }
+  assert.deepEqual(site.get(params), { ok: true, salt: '' })
+  assert.equal(await prepareAdminToken(backend, ` ${site.admin.toUpperCase()} `), site.admin)
+  const password = 'Fixture-' + randomUUID()
+  await assert.rejects(makeAdminCredential(password, 'different'))
+  const { nextToken, salt } = await makeAdminCredential(password, password)
+  const rotation = { action: 'rotateAdminPassword', nextToken, salt }
+  assert.equal(site.post(rotation, teamCode).code, 'forbidden')
+  assert.equal(site.post({ ...rotation, salt: 'invalid' }).code, 'invalid')
+  assert.equal(site.post(rotation).ok, true)
+  assert.deepEqual(site.get(params), { ok: true, salt })
+  assert.equal(await prepareAdminToken(backend, password), nextToken)
+  assert.notEqual(await prepareAdminToken(backend, password.toLowerCase()), nextToken)
+  assert.equal(site.post({ action: 'dashboard' }).code, 'forbidden')
+  assert.equal(site.post({ action: 'dashboard' }, nextToken).ok, true)
+  assert.equal(site.post({ action: 'session' }, nextToken).role, 'admin')
+  assert.equal(site.post({ action: 'session' }, teamCode).role, 'editor')
+
+  const read = { action: 'editCode', revision: 1 }
+  assert.equal(site.post(read, teamCode).code, 'forbidden')
+  assert.equal(site.post({ action: 'adminVault' }, teamCode).code, 'forbidden')
+  const { vaultKey, codeBox } = site.post(read, nextToken)
+  assert.equal(vaultKey, site.admin)
+  assert.equal(await openTeamCode(team, vaultKey, 1, codeBox), teamCode)
+  assert.ok(!JSON.stringify(site.post({ action: 'dashboard' }, nextToken)).includes(vaultKey))
+  assert.ok(!JSON.stringify(site.get({ parameter: { id, year: '2026' } })).includes(vaultKey))
+  assert.ok(![...site.store.values()].some(value => value.includes(password) || value.includes(nextToken)))
+  site.setup()
+  assert.equal(site.store.get('ARCHIVE_ADMIN_CODE'), '')
+
+  const anotherTeam = { id: 'team-02', year: 2026 }
+  const issued = await updateTeamAccess(backend, anotherTeam, nextToken, 0, true)
+  const modernBox = site.post({ ...read, ...anotherTeam }, nextToken).codeBox
+  assert.equal(await openTeamCode(anotherTeam, vaultKey, 1, modernBox), issued.code)
+
+  const second = await makeAdminCredential(password, password)
+  assert.notEqual(second.salt, salt)
+  assert.notEqual(second.nextToken, nextToken)
+  assert.equal(site.post({ ...second, action: 'rotateAdminPassword' }, nextToken).ok, true)
+  assert.equal(site.post(read, nextToken).code, 'forbidden')
+  assert.equal(site.post({ action: 'adminVault' }, second.nextToken).vaultKey, vaultKey)
+  assert.equal(site.post(read, second.nextToken).codeBox, oldBox)
 })

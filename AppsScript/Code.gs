@@ -2,6 +2,13 @@ const BASE_YEAR = 2026;
 const MAX_CLASS_TEAMS = 99;
 const LEGACY_TEAMS = Array.from({ length: 18 }, (_, index) => 'team-' + String(index + 1).padStart(2, '0'));
 const ADMIN_CODE_PROPERTY = 'ARCHIVE_ADMIN_CODE';
+const ADMIN_HASH_PROPERTY = 'ARCHIVE_ADMIN_PASSWORD_HASH';
+const ADMIN_SALT_PROPERTY = 'ARCHIVE_ADMIN_PASSWORD_SALT';
+const ADMIN_VAULT_PROPERTY = 'ARCHIVE_ADMIN_VAULT_KEY';
+const ADMIN_ACTIONS = [
+  'dashboard', 'createYear', 'projectBatch', 'access', 'editCode', 'registerEditCode',
+  'adminComments', 'deleteComment', 'adminVault', 'rotateAdminPassword',
+];
 const COVER_CHUNK_SIZE = 6000;
 const COVER_CHUNKS = 3;
 const PROJECT_REQUEST_LIMIT = 28000;
@@ -15,7 +22,7 @@ function setupArchive() {
   const lock = LockService.getScriptLock();
   lock.waitLock(5000);
   try {
-    if (!properties.getProperty(ADMIN_CODE_PROPERTY)) {
+    if (!properties.getProperty(ADMIN_CODE_PROPERTY) && !properties.getProperty(ADMIN_HASH_PROPERTY)) {
       properties.setProperty(ADMIN_CODE_PROPERTY, (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''));
     }
   } finally {
@@ -25,8 +32,10 @@ function setupArchive() {
 
 function doGet(event) {
   try {
-    const { id, year, latest, detail } = (event && event.parameter) || {};
-    const values = PropertiesService.getScriptProperties().getProperties();
+    const { id, year, latest, detail, adminPassword } = (event && event.parameter) || {};
+    const properties = PropertiesService.getScriptProperties();
+    if (adminPassword === '1') return json_({ ok: true, salt: properties.getProperty(ADMIN_SALT_PROPERTY) || '' });
+    const values = properties.getProperties();
     const archive = archive_(values, year, latest === '1');
     if (id && !archive.teams.some(team => team.id === id)) fail_('invalid', '이 연도에서 팀을 찾을 수 없습니다.');
     const projects = {};
@@ -62,7 +71,7 @@ function doPost(event) {
       fail_('invalid', '요청 내용을 확인해 주세요.');
     }
     const properties = PropertiesService.getScriptProperties();
-    if (request && ['session', 'dashboard', 'editCode'].includes(request.action)) {
+    if (request && ['session', 'dashboard', 'editCode', 'adminComments', 'adminVault'].includes(request.action)) {
       return json_({ ok: true, ...dispatch_(request, properties) });
     }
     const lock = LockService.getScriptLock();
@@ -119,7 +128,7 @@ function dashboard_(archive, values) {
       ...(record.projectRevision ? { project: publicProject_(record, key, values) } : {}),
     };
   });
-  return { ...archive, teams };
+  return { ...archive, teams, activity: projectActivity_(archive.year, values) };
 }
 
 function createYear_(request, properties, values) {
@@ -136,6 +145,23 @@ function createYear_(request, properties, values) {
   return dashboard_(archive_(values, year), values);
 }
 
+function rotateAdminPassword_(request, properties, values) {
+  const { nextToken, salt } = request;
+  if (typeof nextToken !== 'string' || !/^[a-f0-9]{64}$/.test(nextToken) || equal_(request.token, nextToken)
+    || typeof salt !== 'string' || !/^[a-f0-9]{32}$/.test(salt) || salt === values[ADMIN_SALT_PROPERTY]) {
+    fail_('invalid', '새 관리자 비밀번호를 다시 입력해 주세요.');
+  }
+  // Keep the original encryption key for previously issued team codes.
+  const vaultKey = values[ADMIN_VAULT_PROPERTY] || values[ADMIN_CODE_PROPERTY];
+  saveEntries_(properties, values, {
+    [ADMIN_VAULT_PROPERTY]: vaultKey,
+    [ADMIN_HASH_PROPERTY]: hash_(nextToken),
+    [ADMIN_SALT_PROPERTY]: salt,
+    [ADMIN_CODE_PROPERTY]: '',
+  });
+  return {};
+}
+
 function dispatch_(request, properties) {
   if (!request || typeof request !== 'object') fail_('invalid', '요청 내용을 확인해 주세요.');
   if (typeof request.token !== 'string' || !/^(?:[a-f0-9]{64}|[a-f0-9]{48})$/.test(request.token)) {
@@ -143,11 +169,16 @@ function dispatch_(request, properties) {
   }
 
   const values = properties.getProperties();
+  const adminHash = values[ADMIN_HASH_PROPERTY];
   const adminCode = values[ADMIN_CODE_PROPERTY];
-  const admin = !!adminCode && equal_(adminCode, request.token);
-  if (['dashboard', 'createYear', 'projectBatch', 'access', 'editCode', 'registerEditCode'].includes(request.action) && !admin) {
-    fail_('forbidden', '관리자 키가 올바르지 않습니다.');
+  const admin = request.token.length === 64 && (adminHash
+    ? equal_(adminHash, hash_(request.token))
+    : !!adminCode && equal_(adminCode, request.token));
+  if (ADMIN_ACTIONS.includes(request.action) && !admin) {
+    fail_('forbidden', '관리자 비밀번호가 올바르지 않습니다.');
   }
+  if (request.action === 'rotateAdminPassword') return rotateAdminPassword_(request, properties, values);
+  if (request.action === 'adminVault') return { vaultKey: values[ADMIN_VAULT_PROPERTY] || '' };
   if (request.action === 'createYear') return createYear_(request, properties, values);
 
   const archive = archive_(values, request.year, request.action === 'dashboard' && request.latest === true);
@@ -155,6 +186,8 @@ function dispatch_(request, properties) {
   if (request.action === 'projectBatch') return saveProjects_(properties, values, archive, request.changes);
 
   if (!archive.teams.some(team => team.id === request.id)) fail_('invalid', '이 연도에서 팀을 찾을 수 없습니다.');
+  if (request.action === 'adminComments') return { activity: projectActivity_(archive.year, values, request.id, true) };
+  if (request.action === 'deleteComment') return deleteComment_(request, archive, properties, values);
   if (request.action === 'comment' || request.action === 'like') {
     return saveActivity_(request, archive, properties, values);
   }
@@ -175,7 +208,10 @@ function dispatch_(request, properties) {
 
   if (request.action === 'editCode' || request.action === 'registerEditCode') {
     if (!teamEditingOpen_(record)) fail_('invalid', '팀 편집 권한을 먼저 열어 주세요.');
-    if (request.action === 'editCode') return { codeBox: record.editCodeBox || '' };
+    if (request.action === 'editCode') {
+      const vaultKey = values[ADMIN_VAULT_PROPERTY];
+      return { codeBox: record.editCodeBox || '', ...(vaultKey ? { vaultKey } : {}) };
+    }
 
     if (typeof request.code !== 'string' || !/^[a-f0-9]{48}$/.test(request.code)
       || !equal_(record.editHash, hash_(request.code))) {
@@ -232,7 +268,7 @@ function reactionActor_(years, values, token) {
   return actor;
 }
 
-function projectActivity_(year, values, id) {
+function projectActivity_(year, values, id, includeCommentIds = false) {
   const counts = {};
   const comments = [];
   const prefix = 'engagement:' + year + ':';
@@ -245,11 +281,31 @@ function projectActivity_(year, values, id) {
     if (entry.liked) total.likes += 1;
     if (entry.comment) {
       total.comments += 1;
-      if (id) comments.push({ text: entry.comment, date: entry.date });
+      if (id) {
+        const comment = { text: entry.comment, date: entry.date };
+        if (includeCommentIds) comment.id = key.slice(prefix.length + id.length + 1);
+        comments.push(comment);
+      }
     }
   }
   if (id) return { counts, comments: comments.sort((left, right) => right.date.localeCompare(left.date)) };
   return { counts };
+}
+
+function deleteComment_(request, archive, properties, values) {
+  const { id, commentId } = request;
+  if (typeof commentId !== 'string' || !/^\d{4}:team-\d{2,3}$/.test(commentId)) {
+    fail_('invalid', '삭제할 댓글을 확인해 주세요.');
+  }
+  const key = ['engagement', archive.year, id, commentId].join(':');
+  const entry = values[key] ? JSON.parse(values[key]) : {};
+  if (entry.comment) {
+    delete entry.comment;
+    delete entry.date;
+    entry.commentRemoved = true;
+    saveEntries_(properties, values, { [key]: JSON.stringify(entry) });
+  }
+  return { activity: projectActivity_(archive.year, values, id, true) };
 }
 
 function saveActivity_(request, archive, properties, values) {
@@ -263,7 +319,9 @@ function saveActivity_(request, archive, properties, values) {
   } else {
     const comment = text_(request.comment, COMMENT_LIMIT, true);
     already = entry.comment === comment;
-    if (entry.comment && !already) fail_('duplicate', '이 팀의 편집 코드로 이미 댓글을 남겼습니다.');
+    if (entry.commentRemoved || (entry.comment && !already)) {
+      fail_('duplicate', '이 팀의 편집 코드로 이미 댓글을 남겼습니다.');
+    }
     entry.comment = comment;
     if (!already) entry.date = new Date().toISOString();
   }

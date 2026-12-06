@@ -1,7 +1,13 @@
-import { LIMITS } from './project-rules.mjs?v=2026-19'
-import { TEAM_CODE_FORMAT } from './archive-team-codes.mjs?v=2026-19'
+import { LIMITS } from './project-rules.mjs?v=2026-20'
+import { TEAM_CODE_FORMAT } from './archive-team-codes.mjs?v=2026-20'
 
 const dateLabel = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeZone: 'Asia/Seoul' })
+
+export function activityDate(el, date) {
+  const timestamp = el('time', '', dateLabel.format(new Date(date)))
+  timestamp.dateTime = date
+  return timestamp
+}
 
 export function teamEngagement(el, team, activity, backend) {
   const section = el('section', 'team-engagement')
@@ -54,9 +60,7 @@ export function teamEngagement(el, team, activity, backend) {
     like.textContent = `좋아요 ${totals.likes}`
     list.replaceChildren(...comments.map(({ text, date }) => {
       const item = el('li')
-      const timestamp = el('time', '', dateLabel.format(new Date(date)))
-      timestamp.dateTime = date
-      item.append(el('p', '', text), timestamp)
+      item.append(el('p', '', text), activityDate(el, date))
       return item
     }))
     list.hidden = comments.length === 0

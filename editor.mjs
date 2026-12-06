@@ -1,8 +1,9 @@
-import { GITHUB_URL_MAX, LIMITS, coverSource } from './project-rules.mjs?v=2026-19'
-import { mergeProject, projectFields } from './project-data.mjs?v=2026-19'
-import { compressCover } from './cover-image.mjs?v=2026-19'
-import { adminHref, BASE_YEAR } from './archive-years.mjs?v=2026-19'
-import { openTeamCode, sealTeamCode, TEAM_CODE_FORMAT, updateTeamAccess } from './archive-team-codes.mjs?v=2026-19'
+import { GITHUB_URL_MAX, LIMITS, coverSource } from './project-rules.mjs?v=2026-20'
+import { mergeProject, projectFields } from './project-data.mjs?v=2026-20'
+import { compressCover } from './cover-image.mjs?v=2026-20'
+import { adminHref, BASE_YEAR } from './archive-years.mjs?v=2026-20'
+import { openTeamCode, sealTeamCode, TEAM_CODE_FORMAT, updateTeamAccess } from './archive-team-codes.mjs?v=2026-20'
+import { ADMIN_PASSWORD_MAX, prepareAdminToken } from './archive-admin-auth.mjs?v=2026-20'
 
 export const ADMIN_SESSION_KEY = 'architectureArchive:admin'
 
@@ -205,7 +206,7 @@ export function showTeamCode(el, panel, code, status) {
   panel.replaceChildren(el('p', 'form-help', '이 팀의 팀원에게만 코드를 전달하세요.'), label, actions)
 }
 
-function showCodeRegistration(el, panel, status, backend, team, token, revision) {
+function showCodeRegistration(el, panel, status, backend, team, token, revision, vaultKey) {
   const label = el('label', 'project-field', '기존 편집 코드')
   const input = el('input')
   input.type = 'password'
@@ -233,7 +234,7 @@ function showCodeRegistration(el, panel, status, backend, team, token, revision)
     status.textContent = '기존 편집 코드를 등록하는 중…'
     const current = () => panel.isConnected && panel.contains(input)
     try {
-      const box = await sealTeamCode(team, token, revision, code)
+      const box = await sealTeamCode(team, vaultKey, revision, code)
       if (!current()) return
       await backend.registerEditCode(team, token, revision, code, box)
       if (!current()) return
@@ -250,17 +251,17 @@ function showCodeRegistration(el, panel, status, backend, team, token, revision)
 export async function revealTeamCode(el, panel, status, backend, team, token, revision) {
   panel.replaceChildren()
   status.textContent = '편집 코드를 불러오는 중…'
-  const box = await backend.readEditCode(team, token, revision)
-  if (box) {
+  const { codeBox, vaultKey = token } = await backend.readEditCode(team, token, revision)
+  if (codeBox) {
     try {
-      const code = await openTeamCode(team, token, revision, box)
+      const code = await openTeamCode(team, vaultKey, revision, codeBox)
       showTeamCode(el, panel, code, status)
       return '현재 발급된 편집 코드입니다.'
     } catch {
       // The original code can be re-registered after the administrator key changes.
     }
   }
-  showCodeRegistration(el, panel, status, backend, team, token, revision)
+  showCodeRegistration(el, panel, status, backend, team, token, revision, vaultKey)
   return '기존 코드 원문을 입력해 등록하거나, 코드를 찾을 수 없으면 재발급해 주세요.'
 }
 
@@ -332,13 +333,26 @@ export function projectControls(el, team, backend, onSaved) {
     view.replaceChildren()
     session.replaceChildren()
     const form = el('form', 'project-form')
-    field(el, form, '관리자 키 또는 팀 편집 코드', 'token', '', { type: 'password', required: true, maxLength: 64 })
+    field(el, form, '관리자 비밀번호 또는 팀 편집 코드', 'token', '', { type: 'password', required: true, maxLength: ADMIN_PASSWORD_MAX })
     form.elements.token.autocomplete = 'off'
     form.append(submitButton(el, '편집 시작'))
     const status = feedback(el, form)
     status.textContent = notice
     handleSave(form, status, async data => {
-      await signedIn(data.token.trim().toLowerCase())
+      const teamCode = data.token.trim().toLowerCase()
+      if (TEAM_CODE_FORMAT.test(teamCode)) {
+        try {
+          await signedIn(teamCode)
+          return ''
+        } catch (error) {
+          if (error.code !== 'forbidden') throw error
+          const adminToken = await prepareAdminToken(backend, data.token)
+          if (adminToken === teamCode) throw error
+          await signedIn(adminToken)
+          return ''
+        }
+      }
+      await signedIn(await prepareAdminToken(backend, data.token))
       return ''
     })
     session.append(form)

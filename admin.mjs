@@ -1,13 +1,16 @@
-import { connectArchive } from './archive-backend.mjs?v=2026-19'
-import { ADMIN_SESSION_KEY, keepEditToken, readEditToken, showTeamCode, revealTeamCode, projectInputs } from './editor.mjs?v=2026-19'
-import { GITHUB_URL_MAX, LIMITS, projectUrl } from './project-rules.mjs?v=2026-19'
-import { mergeProject, projectFields, submissionFields } from './project-data.mjs?v=2026-19'
-import { adminHref, archiveHref, BASE_YEAR, teamHref, yearOptions, yearTeams } from './archive-years.mjs?v=2026-19'
-import { updateTeamAccess } from './archive-team-codes.mjs?v=2026-19'
+import { connectArchive } from './archive-backend.mjs?v=2026-20'
+import { ADMIN_SESSION_KEY, keepEditToken, readEditToken, showTeamCode, revealTeamCode, projectInputs } from './editor.mjs?v=2026-20'
+import { GITHUB_URL_MAX, LIMITS, projectUrl } from './project-rules.mjs?v=2026-20'
+import { mergeProject, projectFields, submissionFields } from './project-data.mjs?v=2026-20'
+import { adminHref, archiveHref, BASE_YEAR, teamHref, yearOptions, yearTeams } from './archive-years.mjs?v=2026-20'
+import { updateTeamAccess } from './archive-team-codes.mjs?v=2026-20'
+import { ADMIN_PASSWORD_MIN, ADMIN_PASSWORD_MAX, makeAdminCredential, prepareAdminToken } from './archive-admin-auth.mjs?v=2026-20'
+import { activityDate } from './engagement.mjs?v=2026-20'
 
 const content = document.querySelector('#admin-content')
 const logout = document.querySelector('#admin-logout')
 const groups = { front: '앞반', back: '뒷반' }
+const columns = ['팀', '편집 권한', '제출 링크', '링크 저장', '편집 관리', '댓글·좋아요']
 const submissions = [
   { name: 'githubUrl', label: 'GitHub 저장소 주소', badge: 'GitHub', placeholder: 'https://github.com/…', maxLength: GITHUB_URL_MAX },
   { name: 'pptUrl', label: 'PPT 파일 링크', badge: 'PPT', placeholder: 'https://…', maxLength: LIMITS.url },
@@ -25,6 +28,98 @@ function statusCell(text, active) {
   const cell = el('td')
   cell.append(el('span', active ? 'dashboard-status active' : 'dashboard-status', text))
   return cell
+}
+
+function commentsControl(team, label, backend, token, runUpdate) {
+  const cell = el('td', 'dashboard-activity')
+  const counts = el('p', 'dashboard-activity-count')
+  const manage = el('button', 'project-action secondary dashboard-save', '댓글 관리')
+  manage.type = 'button'
+  manage.setAttribute('aria-label', `${label} 댓글 관리`)
+  manage.setAttribute('aria-expanded', 'false')
+  cell.append(counts, manage)
+
+  const row = el('tr', 'dashboard-project-row')
+  row.hidden = true
+  row.id = `comments-${team.id}`
+  manage.setAttribute('aria-controls', row.id)
+  const main = el('td')
+  main.colSpan = columns.length
+  const panel = el('section', 'dashboard-comments')
+  const header = el('div', 'dashboard-comments-header')
+  const heading = el('h3', '', `${label} 댓글`)
+  heading.id = `comments-title-${team.id}`
+  heading.tabIndex = -1
+  panel.setAttribute('aria-labelledby', heading.id)
+  const close = el('button', 'project-action secondary dashboard-save', '닫기')
+  close.type = 'button'
+  close.setAttribute('aria-label', `${label} 댓글 관리 닫기`)
+  header.append(heading, close)
+  const status = el('p', 'request-status')
+  status.setAttribute('role', 'status')
+  const list = el('ol', 'engagement-list')
+  const empty = el('p', 'form-help', '아직 댓글이 없습니다.')
+  empty.hidden = true
+  panel.append(header, status, list, empty)
+  main.append(panel)
+  row.append(main)
+
+  function showCounts({ comments = 0, likes = 0 } = {}) {
+    counts.textContent = `댓글 ${comments} · 좋아요 ${likes}`
+  }
+
+  function show({ counts: totals, comments }) {
+    showCounts(totals[team.id])
+    list.replaceChildren(...comments.map(({ id, text, date }) => {
+      const item = el('li', 'dashboard-comment')
+      const remove = el('button', 'project-action secondary dashboard-save', '삭제')
+      remove.type = 'button'
+      remove.setAttribute('aria-label', `${label} 댓글 삭제`)
+      remove.addEventListener('click', () => {
+        if (window.confirm('이 댓글을 삭제할까요?')) {
+          heading.focus()
+          void load(() => backend.deleteComment(team, token, id), '댓글을 삭제하는 중…', '댓글을 삭제했습니다.')
+        }
+      })
+      item.append(el('p', '', text), activityDate(el, date), remove)
+      return item
+    }))
+    list.hidden = comments.length === 0
+    empty.hidden = comments.length > 0
+  }
+
+  async function load(request, pending, notice = '') {
+    await runUpdate(async () => {
+      status.textContent = pending
+      try {
+        show(await request())
+        status.textContent = notice
+      } catch (error) {
+        status.textContent = error.message
+      }
+    })
+  }
+
+  function setOpen(open) {
+    row.hidden = !open
+    manage.setAttribute('aria-expanded', String(open))
+    if (open) {
+      heading.focus()
+      void load(() => backend.readComments(team, token), '댓글을 불러오는 중…')
+    } else {
+      manage.focus()
+    }
+  }
+
+  manage.addEventListener('click', () => setOpen(row.hidden))
+  close.addEventListener('click', () => setOpen(false))
+  showCounts(team.activity)
+  return {
+    cell, row,
+    updateControls(busy) {
+      manage.disabled = close.disabled = list.inert = busy
+    },
+  }
 }
 
 function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
@@ -80,7 +175,8 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
   view.setAttribute('aria-controls', `code-${team.id}`)
   buttons.append(view, open, close)
   controls.append(buttons)
-  row.append(heading, accessCell, addressCell, saveCell, controls)
+  const comments = commentsControl(team, label, backend, token, runUpdate)
+  row.append(heading, accessCell, addressCell, saveCell, controls, comments.cell)
 
   const projectRow = el('tr', 'dashboard-project-row')
   projectRow.id = `project-fields-${team.id}`
@@ -88,7 +184,7 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
   toggle.setAttribute('aria-expanded', 'false')
   toggle.setAttribute('aria-controls', projectRow.id)
   const projectCell = el('td')
-  projectCell.colSpan = 5
+  projectCell.colSpan = columns.length
   const form = el('form', 'project-form dashboard-project-form')
   form.setAttribute('aria-label', `${label} 프로젝트 편집`)
   const cover = projectInputs(el, form, team, { includeSubmissions: false, onCoverChange: onChange })
@@ -103,7 +199,7 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
   const responseRow = el('tr', 'dashboard-response')
   responseRow.hidden = true
   const responseCell = el('td')
-  responseCell.colSpan = 5
+  responseCell.colSpan = columns.length
   const status = el('p', 'request-status')
   status.setAttribute('role', 'status')
   const codePanel = el('div', 'team-code-panel')
@@ -122,6 +218,7 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
 
   function updateControls(busy) {
     open.disabled = close.disabled = view.disabled = toggle.disabled = busy
+    comments.updateControls(busy)
     form.inert = busy
     saveStatus.disabled = busy || !linksChanged()
     saveTeam.disabled = busy || !dirty()
@@ -221,7 +318,7 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
   }
 
   const controller = {
-    id: team.id, label, nodes: [row, responseRow, projectRow], dirty, expanded, setExpanded, updateControls, prepare, apply,
+    id: team.id, label, nodes: [row, responseRow, comments.row, projectRow], dirty, expanded, setExpanded, updateControls, prepare, apply,
   }
   updateAccess()
   open.addEventListener('click', () => void saveAccess(true))
@@ -264,7 +361,47 @@ function yearField(form, name, label, initial, min, max) {
   form.append(field)
 }
 
-function dashboard(teams, archive, backend, token, showArchive, { notice = '', focusYear = false } = {}) {
+function passwordSettings(changePassword, runUpdate, discardUnsaved) {
+  const panel = el('details', 'dashboard-year-add dashboard-password-settings')
+  panel.append(el('summary', 'project-action secondary', '관리자 비밀번호 변경'))
+  const form = el('form', 'project-form dashboard-year-form')
+  for (const [name, label] of [['password', '새 관리자 비밀번호'], ['confirmation', '새 비밀번호 확인']]) {
+    const field = el('label', 'project-field', label)
+    const input = el('input')
+    input.type = 'password'
+    input.name = name
+    input.autocomplete = 'new-password'
+    input.minLength = ADMIN_PASSWORD_MIN
+    input.maxLength = ADMIN_PASSWORD_MAX
+    input.required = true
+    field.append(input)
+    form.append(field)
+  }
+  const submit = el('button', 'project-action', '비밀번호 변경')
+  submit.type = 'submit'
+  const status = el('p', 'request-status')
+  status.setAttribute('role', 'status')
+  form.append(submit, status)
+  panel.append(form)
+  form.addEventListener('submit', event => {
+    event.preventDefault()
+    if (!discardUnsaved()) return
+    void runUpdate(async () => {
+      status.textContent = '관리자 비밀번호를 변경하는 중…'
+      try {
+        const { password, confirmation } = form.elements
+        const { nextToken, salt } = await makeAdminCredential(password.value, confirmation.value)
+        await changePassword(nextToken, salt)
+        form.reset()
+      } catch (error) {
+        status.textContent = error.message
+      }
+    })
+  })
+  return panel
+}
+
+function dashboard(teams, archive, backend, token, showArchive, changePassword, { notice = '', focusYear = false } = {}) {
   const yearPanel = el('div', 'dashboard-years')
   const yearActions = el('div', 'dashboard-year-actions')
   const yearControl = el('div', 'year-control')
@@ -284,7 +421,8 @@ function dashboard(teams, archive, backend, token, showArchive, { notice = '', f
   create.type = 'submit'
   yearForm.append(yearFields, create)
   add.append(yearForm)
-  yearActions.append(yearControl, add)
+  const password = passwordSettings(changePassword, runUpdate, discardUnsaved)
+  yearActions.append(yearControl, add, password)
   const yearStatus = el('p', 'request-status', notice)
   yearStatus.setAttribute('role', 'status')
   yearPanel.append(yearActions, yearStatus)
@@ -309,7 +447,7 @@ function dashboard(teams, archive, backend, token, showArchive, { notice = '', f
     if (summary.textContent !== label) summary.textContent = label
     expand.textContent = rows.every(row => row.expanded()) ? '모든 입력란 접기' : '모든 입력란 펼치기'
     expand.disabled = logout.disabled = yearSelect.disabled = busy
-    yearForm.inert = add.inert = busy
+    yearForm.inert = add.inert = password.inert = busy
     save.disabled = busy || dirtyCount === 0
     rows.forEach(row => row.updateControls(busy))
   }
@@ -413,7 +551,7 @@ function dashboard(teams, archive, backend, token, showArchive, { notice = '', f
     table.setAttribute('aria-labelledby', groupTitle.id)
     const head = el('thead')
     const header = el('tr')
-    for (const title of ['팀', '편집 권한', '제출 링크', '링크 저장', '편집 관리']) {
+    for (const title of columns) {
       const column = el('th', '', title)
       column.scope = 'col'
       header.append(column)
@@ -439,12 +577,12 @@ function dashboard(teams, archive, backend, token, showArchive, { notice = '', f
 function loginForm(login, message = '') {
   logout.hidden = true
   const form = el('form', 'project-form dashboard-login')
-  const label = el('label', 'project-field', '관리자 키')
+  const label = el('label', 'project-field', '관리자 비밀번호')
   const input = el('input')
   input.type = 'password'
   input.required = true
-  input.maxLength = 64
-  input.autocomplete = 'off'
+  input.maxLength = ADMIN_PASSWORD_MAX
+  input.autocomplete = 'current-password'
   label.append(input)
   const submit = el('button', 'project-action', '관리자 로그인')
   submit.type = 'submit'
@@ -454,9 +592,9 @@ function loginForm(login, message = '') {
   form.addEventListener('submit', async event => {
     event.preventDefault()
     submit.disabled = true
-    status.textContent = '관리자 키를 확인하는 중…'
+    status.textContent = '관리자 비밀번호를 확인하는 중…'
     try {
-      await login(input.value.trim().toLowerCase())
+      await login(input.value)
     } catch (error) {
       status.textContent = error.message
     } finally {
@@ -467,11 +605,11 @@ function loginForm(login, message = '') {
 }
 
 async function start() {
-  const [backend, response] = await Promise.all([connectArchive(), fetch('projects.json?v=2026-19', { cache: 'no-cache' })])
+  const [backend, response] = await Promise.all([connectArchive(), fetch('projects.json?v=2026-20', { cache: 'no-cache' })])
   if (!backend || !response.ok) throw new Error('관리자 화면을 불러올 수 없습니다. 새로고침해 주세요.')
   const { teams: baseline } = await response.json()
-  const login = async token => {
-    if (!/^[a-f0-9]{64}$/.test(token)) throw Object.assign(new Error('관리자 키를 확인해 주세요.'), { code: 'forbidden' })
+  const login = async (token, notice = '') => {
+    if (!/^[a-f0-9]{64}$/.test(token)) throw Object.assign(new Error('관리자 비밀번호를 확인해 주세요.'), { code: 'forbidden' })
     const selected = new URLSearchParams(location.search).get('year') ?? undefined
     const showArchive = (archive, options) => {
       if (!Number.isInteger(archive.year)) throw new Error('연도별 팀 현황을 불러오지 못했습니다.')
@@ -480,14 +618,23 @@ async function start() {
       if (teams.some(team => !remote.has(team.id))) throw new Error('팀 현황을 모두 불러오지 못했습니다. 새로고침해 주세요.')
       const data = teams.map(team => {
         const { project, access, githubUrl, pptUrl, liveRevision } = remote.get(team.id)
-        return { ...mergeProject(team, project), access, githubUrl, pptUrl, liveRevision }
+        const activity = archive.activity?.counts?.[team.id]
+        return { ...mergeProject(team, project), access, githubUrl, pptUrl, liveRevision, activity }
       })
       history.replaceState(history.state, '', adminHref(archive.year))
       document.querySelector('[data-year-projects]').href = archiveHref(archive.year, '#projects')
-      dashboard(data, archive, backend, token, showArchive, options)
+      dashboard(data, archive, backend, token, showArchive, async (nextToken, salt) => {
+        await backend.rotateAdminPassword(token, nextToken, salt)
+        keepEditToken(ADMIN_SESSION_KEY, nextToken)
+        const message = '관리자 비밀번호를 변경했습니다.'
+        try {
+          await login(nextToken, message)
+        } catch (error) {
+          loginForm(loginWithPassword, `${message} ${error.message}`)
+        }
+      }, options)
     }
     let archive
-    let notice = ''
     try {
       archive = await backend.readDashboard(token, selected)
     } catch (error) {
@@ -498,9 +645,10 @@ async function start() {
     showArchive(archive, { notice })
     keepEditToken(ADMIN_SESSION_KEY, token)
   }
+  const loginWithPassword = async credential => login(await prepareAdminToken(backend, credential))
   logout.addEventListener('click', () => {
     keepEditToken(ADMIN_SESSION_KEY, '')
-    loginForm(login)
+    loginForm(loginWithPassword)
   })
   const token = readEditToken(ADMIN_SESSION_KEY)
   if (token) {
@@ -508,10 +656,10 @@ async function start() {
       await login(token)
     } catch (error) {
       if (error.code === 'forbidden') keepEditToken(ADMIN_SESSION_KEY, '')
-      loginForm(login, error.message)
+      loginForm(loginWithPassword, error.message)
     }
   } else {
-    loginForm(login)
+    loginForm(loginWithPassword)
   }
 }
 

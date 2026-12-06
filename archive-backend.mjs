@@ -40,6 +40,21 @@ export async function connectArchive() {
       const { activity, already } = await api({ action, id, year, token, comment })
       return { activity, already }
     },
+    async readAdminSalt() {
+      return (await api(null, { adminPassword: '1' })).salt
+    },
+    async rotateAdminPassword(token, nextToken, salt) {
+      await api({ action: 'rotateAdminPassword', token, nextToken, salt })
+    },
+    async readVaultKey(token) {
+      return (await api({ action: 'adminVault', token })).vaultKey
+    },
+    async readComments({ id, year }, token) {
+      return (await api({ action: 'adminComments', id, year, token })).activity
+    },
+    async deleteComment({ id, year }, token, commentId) {
+      return (await api({ action: 'deleteComment', id, year, token, commentId })).activity
+    },
     async readDashboard(token, year) {
       return api({ action: 'dashboard', token, year, latest: year === undefined })
     },
@@ -54,7 +69,8 @@ export async function connectArchive() {
       return (await api({ action: 'access', id, year, token, revision, enabled, code, codeBox })).access
     },
     async readEditCode({ id, year }, token, revision) {
-      return (await api({ action: 'editCode', id, year, token, revision })).codeBox
+      const { codeBox, vaultKey } = await api({ action: 'editCode', id, year, token, revision })
+      return { codeBox, vaultKey }
     },
     async registerEditCode({ id, year }, token, revision, code, codeBox) {
       await api({ action: 'registerEditCode', id, year, token, revision, code, codeBox })
