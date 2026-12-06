@@ -141,8 +141,10 @@ h2{font-size:clamp(28px,3vw,39px);font-weight:800;letter-spacing:-.065em;line-he
 .dashboard-status.active{background:var(--dark);color:#fff}
 .dashboard-actions{display:flex;flex-wrap:wrap;gap:4px;align-items:center;white-space:nowrap}
 .dashboard-actions .project-action{padding:5px 7px;font-size:12px;min-height:30px}
-.dashboard-github-cell{width:34%;min-width:142px}
-.dashboard-github-address{display:block;width:100%;min-height:30px;margin-top:5px;padding:4px 6px;border:1px solid var(--control);background:#fff;color:var(--dark);font:13px var(--sans)}
+.dashboard-submissions-cell{width:34%;min-width:142px}
+.dashboard-submission + .dashboard-submission{margin-top:7px}
+.dashboard-submission-address{display:block;width:100%;min-height:30px;margin-top:4px;padding:4px 6px;border:1px solid var(--control);background:#fff;color:var(--dark);font:13px var(--sans)}
+.dashboard-submission-open:not([hidden]){display:inline-block;margin-top:5px;font-size:12px;text-decoration:underline;text-underline-offset:2px}
 .dashboard-save{padding:5px 7px;min-height:30px;font-size:12px;white-space:nowrap}
 .dashboard-save.pending:not(:disabled){background:var(--dark);color:#fff}
 .dashboard-save:disabled:not(.pending){cursor:default}

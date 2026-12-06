@@ -1,13 +1,17 @@
-import { connectArchive } from './archive-backend.mjs?v=2026-15'
-import { ADMIN_SESSION_KEY, keepEditToken, readEditToken, showTeamCode, revealTeamCode, projectInputs } from './editor.mjs?v=2026-15'
-import { GITHUB_URL_MAX } from './project-rules.mjs?v=2026-15'
-import { githubSubmission, mergeProject, projectFields } from './project-data.mjs?v=2026-15'
-import { adminHref, archiveHref, BASE_YEAR, teamHref, yearOptions, yearTeams } from './archive-years.mjs?v=2026-15'
-import { updateTeamAccess } from './archive-team-codes.mjs?v=2026-15'
+import { connectArchive } from './archive-backend.mjs?v=2026-16'
+import { ADMIN_SESSION_KEY, keepEditToken, readEditToken, showTeamCode, revealTeamCode, projectInputs } from './editor.mjs?v=2026-16'
+import { GITHUB_URL_MAX, LIMITS, projectUrl } from './project-rules.mjs?v=2026-16'
+import { mergeProject, projectFields, submissionFields } from './project-data.mjs?v=2026-16'
+import { adminHref, archiveHref, BASE_YEAR, teamHref, yearOptions, yearTeams } from './archive-years.mjs?v=2026-16'
+import { updateTeamAccess } from './archive-team-codes.mjs?v=2026-16'
 
 const content = document.querySelector('#admin-content')
 const logout = document.querySelector('#admin-logout')
 const groups = { front: '앞반', back: '뒷반' }
+const submissions = [
+  { name: 'githubUrl', label: 'GitHub 저장소 주소', badge: 'GitHub', placeholder: 'https://github.com/…', maxLength: GITHUB_URL_MAX },
+  { name: 'pptUrl', label: 'PPT 파일 링크', badge: 'PPT', placeholder: 'https://…', maxLength: LIMITS.url },
+]
 
 function el(tag, className, text) {
   const node = document.createElement(tag)
@@ -37,20 +41,30 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
   heading.append(link, teamTitle, toggle)
 
   const accessCell = statusCell('', false)
-  let savedUrl = team.githubUrl ?? ''
-  const address = el('input', 'dashboard-github-address')
-  address.type = 'url'
-  address.placeholder = 'https://github.com/…'
-  address.maxLength = GITHUB_URL_MAX
-  address.value = savedUrl
-  address.setAttribute('aria-label', `${label} GitHub 저장소 주소`)
-  const addressStatus = el('span', 'dashboard-status')
-  const addressCell = el('td', 'dashboard-github-cell')
+  const addressCell = el('td', 'dashboard-submissions-cell')
+  const links = submissions.map(field => {
+    const group = el('div', 'dashboard-submission')
+    const status = el('span', 'dashboard-status')
+    const input = el('input', 'dashboard-submission-address')
+    input.type = 'url'
+    input.placeholder = field.placeholder
+    input.maxLength = field.maxLength
+    input.setAttribute('aria-label', `${label} ${field.label}`)
+    const saved = team[field.name] ?? ''
+    input.value = saved
+    group.append(status, input)
+    addressCell.append(group)
+    return { ...field, input, status, saved }
+  })
+  const pptLink = el('a', 'dashboard-submission-open', 'PPT 파일 열기')
+  pptLink.target = '_blank'
+  pptLink.rel = 'noopener noreferrer'
+  pptLink.setAttribute('aria-label', `${label} PPT 파일 열기 (새 탭)`)
+  addressCell.append(pptLink)
   const saveCell = el('td')
   const saveStatus = el('button', 'project-action secondary dashboard-save', '저장')
   saveStatus.type = 'button'
-  saveStatus.setAttribute('aria-label', `${label} GitHub 주소 저장`)
-  addressCell.append(addressStatus, address)
+  saveStatus.setAttribute('aria-label', `${label} 제출 링크 저장`)
   saveCell.append(saveStatus)
   const controls = el('td')
   const buttons = el('div', 'dashboard-actions')
@@ -75,7 +89,7 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
   projectCell.colSpan = 5
   const form = el('form', 'project-form dashboard-project-form')
   form.setAttribute('aria-label', `${label} 프로젝트 편집`)
-  const cover = projectInputs(el, form, team, { includeGitHub: false, onCoverChange: onChange })
+  const cover = projectInputs(el, form, team, { includeSubmissions: false, onCoverChange: onChange })
   const readFields = () => Object.fromEntries(new FormData(form))
   let savedFields = readFields()
   const saveTeam = el('button', 'project-action secondary', '이 팀 정보 저장')
@@ -95,21 +109,29 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
   responseCell.append(status, codePanel)
   responseRow.append(responseCell)
 
-  const addressChanged = () => savedUrl !== address.value.trim()
+  const linksChanged = () => links.some(link => link.saved !== link.input.value.trim())
+  const readLinks = () => Object.fromEntries(links.map(link => [link.name, link.input.value]))
   const projectChanged = () => cover.changed()
     || Object.keys(savedFields).some(name => form.elements[name].value !== savedFields[name])
-  const dirty = () => addressChanged() || projectChanged()
+  const dirty = () => linksChanged() || projectChanged()
 
   function updateControls(busy) {
-    address.disabled = open.disabled = close.disabled = view.disabled = toggle.disabled = busy
+    open.disabled = close.disabled = view.disabled = toggle.disabled = busy
     form.inert = busy
-    saveStatus.disabled = busy || !addressChanged()
+    saveStatus.disabled = busy || !linksChanged()
     saveTeam.disabled = busy || !dirty()
-    saveStatus.classList.toggle('pending', addressChanged())
+    saveStatus.classList.toggle('pending', linksChanged())
     toggle.classList.toggle('pending', dirty())
     toggle.textContent = dirty() ? '정보 편집 · 변경됨' : '정보 편집'
-    addressStatus.textContent = savedUrl ? '제출' : '미제출'
-    addressStatus.classList.toggle('active', !!savedUrl)
+    for (const { input, status, badge, saved } of links) {
+      input.disabled = busy
+      status.textContent = `${badge} · ${saved ? '제출' : '미제출'}`
+      status.classList.toggle('active', !!saved)
+    }
+    const url = projectUrl(team.pptUrl)
+    pptLink.hidden = !url
+    if (url) pptLink.href = url
+    else pptLink.removeAttribute('href')
   }
 
   const expanded = () => !projectRow.hidden
@@ -121,16 +143,17 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
   async function prepare() {
     const change = { id: team.id, revision: team.liveRevision }
     if (!projectChanged()) {
-      return { change: { ...change, action: 'githubSubmission', fields: githubSubmission({ githubUrl: address.value }) } }
+      return { change: { ...change, action: 'submissions', fields: submissionFields(readLinks()) } }
     }
-    const fields = projectFields({ ...readFields(), githubUrl: address.value })
+    const fields = projectFields({ ...readFields(), ...readLinks() })
     const image = await cover.capture()
     return { change: { ...change, action: 'project', fields: { ...fields, ...image.fields } }, image }
   }
 
   function apply(saved, image) {
-    Object.assign(team, mergeProject(team, { ...saved.project, githubUrl: saved.githubUrl }))
-    savedUrl = address.value = team.githubUrl ?? ''
+    const { project, githubUrl, pptUrl } = saved
+    Object.assign(team, mergeProject(team, { ...project, githubUrl, pptUrl }))
+    for (const link of links) link.saved = link.input.value = team[link.name] ?? ''
     teamTitle.textContent = team.title
     if (image) {
       const { title, description, members, projectUrl } = team
@@ -175,16 +198,16 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
     if (closed) open.focus()
   }
 
-  async function saveGitHubAddress() {
-    if (!addressChanged()) return
+  async function saveSubmissions() {
+    if (!linksChanged()) return
     await runUpdate(async () => {
       responseRow.hidden = false
-      status.textContent = 'GitHub 주소를 저장하는 중…'
+      status.textContent = '제출 링크를 저장하는 중…'
       try {
-        const fields = githubSubmission({ githubUrl: address.value })
-        const { githubUrl, ...project } = await backend.saveProject(team, token, 'githubSubmission', fields)
-        apply({ project, githubUrl })
-        status.textContent = 'GitHub 주소를 저장했습니다.'
+        const fields = submissionFields(readLinks())
+        const { githubUrl, pptUrl, ...project } = await backend.saveProject(team, token, 'submissions', fields)
+        apply({ project, githubUrl, pptUrl })
+        status.textContent = '제출 링크를 저장했습니다.'
       } catch (error) {
         status.textContent = error.message
       }
@@ -211,9 +234,9 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
     setExpanded(!expanded())
     onChange()
   })
-  address.addEventListener('input', onChange)
+  for (const { input } of links) input.addEventListener('input', onChange)
   form.addEventListener('input', onChange)
-  saveStatus.addEventListener('click', () => void saveGitHubAddress())
+  saveStatus.addEventListener('click', () => void saveSubmissions())
   form.addEventListener('submit', event => {
     event.preventDefault()
     void saveBatch([controller])
@@ -384,7 +407,7 @@ function dashboard(teams, archive, backend, token, showArchive, { notice = '', f
     table.setAttribute('aria-labelledby', groupTitle.id)
     const head = el('thead')
     const header = el('tr')
-    for (const title of ['팀', '편집 권한', 'GitHub 주소', '주소 저장', '편집 관리']) {
+    for (const title of ['팀', '편집 권한', '제출 링크', '링크 저장', '편집 관리']) {
       const column = el('th', '', title)
       column.scope = 'col'
       header.append(column)
@@ -438,7 +461,7 @@ function loginForm(login, message = '') {
 }
 
 async function start() {
-  const [backend, response] = await Promise.all([connectArchive(), fetch('projects.json?v=2026-15', { cache: 'no-cache' })])
+  const [backend, response] = await Promise.all([connectArchive(), fetch('projects.json?v=2026-16', { cache: 'no-cache' })])
   if (!backend || !response.ok) throw new Error('관리자 화면을 불러올 수 없습니다. 새로고침해 주세요.')
   const { teams: baseline } = await response.json()
   const login = async token => {
@@ -450,8 +473,8 @@ async function start() {
       const remote = new Map(archive.teams.map(team => [team.id, team]))
       if (teams.some(team => !remote.has(team.id))) throw new Error('팀 현황을 모두 불러오지 못했습니다. 새로고침해 주세요.')
       const data = teams.map(team => {
-        const { project, access, githubUrl, liveRevision } = remote.get(team.id)
-        return { ...mergeProject(team, project), access, githubUrl, liveRevision }
+        const { project, access, githubUrl, pptUrl, liveRevision } = remote.get(team.id)
+        return { ...mergeProject(team, project), access, githubUrl, pptUrl, liveRevision }
       })
       history.replaceState(history.state, '', adminHref(archive.year))
       document.querySelector('[data-year-projects]').href = archiveHref(archive.year, '#projects')

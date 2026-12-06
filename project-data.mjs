@@ -13,7 +13,19 @@ export function projectFields(input) {
   if (input.projectUrl.trim() && (!output || output.length > LIMITS.url)) {
     throw new Error('결과물 링크에 유효한 HTTP 또는 HTTPS 주소를 입력해 주세요.')
   }
-  return { title, description, members: [...new Set(names)].join('\n'), projectUrl: output, ...githubSubmission(input), sample: false }
+  return { title, description, members: [...new Set(names)].join('\n'), projectUrl: output, ...submissionFields(input), sample: false }
+}
+
+export function submissionFields(input) {
+  const links = githubSubmission(input)
+  if (input.pptUrl === undefined) return links
+
+  const address = input.pptUrl.trim()
+  const pptUrl = projectUrl(address)
+  if (address && (!pptUrl || pptUrl.length > LIMITS.url)) {
+    throw new Error('PPT 파일 링크에 유효한 HTTP 또는 HTTPS 주소를 입력해 주세요.')
+  }
+  return { ...links, pptUrl }
 }
 
 export function githubSubmission(input) {

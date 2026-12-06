@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { githubSubmission, mergeProject, projectFields } from '../project-data.mjs'
+import { githubSubmission, mergeProject, projectFields, submissionFields } from '../project-data.mjs'
 import { coverSource } from '../project-rules.mjs'
 
 const sample = {
@@ -45,4 +45,17 @@ test('project links reject executable URLs and image previews allow only raster 
   assert.equal(coverSource({ imageData: 'data:image/svg+xml;base64,AAAA' }), '')
   assert.equal(coverSource({ imageUrl: 'https://example.com/legacy-cover.png' }), 'https://example.com/legacy-cover.png')
   assert.equal(coverSource({ imageData: 'data:image/webp;base64,AAAA' }), 'data:image/webp;base64,AAAA')
+})
+
+test('PPT submissions accept a direct file URL or a sharing URL, and a blank clears the link', () => {
+  const input = { githubUrl: '' }
+  for (const pptUrl of ['https://example.com/lecture.pptx', 'https://drive.google.com/file/d/example/view?usp=sharing']) {
+    assert.equal(submissionFields({ ...input, pptUrl }).pptUrl, pptUrl)
+    assert.equal(projectFields({ ...sample, members: '', pptUrl }).pptUrl, pptUrl)
+  }
+  assert.deepEqual(submissionFields({ ...input, pptUrl: ' ' }), { githubUrl: '', pptUrl: '' })
+  assert.deepEqual(submissionFields(input), input)
+  for (const pptUrl of ['javascript:alert(1)', 'file:///slides.pptx', 'https://user@example.com/slides', 'https://example.com/' + 'a'.repeat(1200)]) {
+    assert.throws(() => submissionFields({ ...input, pptUrl }), /PPT 파일 링크/)
+  }
 })

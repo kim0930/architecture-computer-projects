@@ -1,12 +1,12 @@
-import { projectControls } from './editor.mjs?v=2026-15';
-import { coverSource, projectUrl } from './project-rules.mjs?v=2026-15';
-import { mergeProject } from './project-data.mjs?v=2026-15';
-import { connectArchive } from './archive-backend.mjs?v=2026-15';
-import { adminHref, archiveHref, BASE_YEAR, teamHref, yearOptions, yearTeams } from './archive-years.mjs?v=2026-15';
+import { projectControls } from './editor.mjs?v=2026-16';
+import { coverSource, projectUrl } from './project-rules.mjs?v=2026-16';
+import { mergeProject } from './project-data.mjs?v=2026-16';
+import { connectArchive } from './archive-backend.mjs?v=2026-16';
+import { adminHref, archiveHref, BASE_YEAR, teamHref, yearOptions, yearTeams } from './archive-years.mjs?v=2026-16';
 
 async function renderArchive() {
   'use strict';
-  const response = await fetch('./projects.json?v=2026-15', { cache: 'no-cache' });
+  const response = await fetch('./projects.json?v=2026-16', { cache: 'no-cache' });
   if (!response.ok) throw new Error('Could not load projects.json');
   const { course, teams: baseline } = await response.json();
   const classNames = { front: '앞반', back: '뒷반' };
@@ -55,7 +55,9 @@ async function renderArchive() {
   }
   function submissionStatus(team) {
     const row = el('div', 'submission-status');
-    row.append(el('span', team.githubSubmitted ? 'submitted' : '', `GitHub 주소 · ${team.githubSubmitted ? '제출' : '미제출'}`));
+    for (const [label, submitted] of [['GitHub 주소', team.githubSubmitted], ['PPT 링크', team.pptSubmitted]]) {
+      row.append(el('span', submitted ? 'submitted' : '', `${label} · ${submitted ? '제출' : '미제출'}`));
+    }
     return row;
   }
   document.querySelectorAll('[data-course]').forEach(node => {

@@ -5,11 +5,11 @@ export function archiveHref(year, fragment = '') {
 }
 
 export function teamHref({ id, year }) {
-  return `team.html?${new URLSearchParams({ id, year, v: '2026-15' })}`
+  return `team.html?${new URLSearchParams({ id, year, v: '2026-16' })}`
 }
 
 export function adminHref(year) {
-  return `admin.html?${new URLSearchParams({ year, v: '2026-15' })}`
+  return `admin.html?${new URLSearchParams({ year, v: '2026-16' })}`
 }
 
 export function yearOptions(select, years, current) {
@@ -32,5 +32,5 @@ export function yearTeams(archive, baseline) {
     githubSubmitted: false,
     id, section, number,
   }))
-  return teams.map(team => ({ ...team, year: archive.year }))
+  return teams.map(team => ({ pptSubmitted: false, ...team, year: archive.year }))
 }

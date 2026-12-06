@@ -70,7 +70,7 @@ test('the administrator can publish all fields for the last team and stale write
   const site = fixture()
   const id = 'team-18'
   assert.deepEqual(site.post({ action: 'project', id, revision: 0, fields: teamFields }).project, {
-    ...teamFields, sample: false, githubSubmitted: false, imageData: '', revision: 1,
+    ...teamFields, sample: false, githubSubmitted: false, pptSubmitted: false, imageData: '', revision: 1,
   })
   assert.equal(site.post({ action: 'project', id, revision: 0, fields: teamFields }).code, 'conflict')
   assert.equal(site.get().projects[id].title, teamFields.title)
@@ -80,7 +80,7 @@ test('the administrator can publish all fields for the last team and stale write
 test('a code saves only its own team, and replacement invalidates the old code', () => {
   const site = fixture()
   assert.equal(site.post({ action: 'access', revision: 0, enabled: true, code: teamCode }).ok, true)
-  assert.deepEqual(site.post({ action: 'session' }, teamCode), { ok: true, role: 'editor', githubUrl: '' })
+  assert.deepEqual(site.post({ action: 'session' }, teamCode), { ok: true, role: 'editor', githubUrl: '', pptUrl: '' })
   assert.equal(site.post({ action: 'session', id: 'team-02' }, teamCode).code, 'forbidden')
   assert.equal(site.post({ action: 'project', id: 'team-02', revision: 0, fields: teamFields }, teamCode).code, 'forbidden')
   assert.equal(site.post({ action: 'access', revision: 1, enabled: false }, teamCode).code, 'forbidden')
@@ -107,7 +107,7 @@ test('GitHub address submission exposes only the status on public reads', () => 
   const request = { action: 'githubSubmission', revision: 0, fields: { githubUrl, codeFile: 'do not store', pptFile: 'do not store' } }
   assert.equal(site.post(request, invalidKey).code, 'forbidden')
   assert.equal(site.post(request, teamCode).code, 'forbidden')
-  assert.deepEqual(site.post(request).project, { githubSubmitted: true, revision: 1 })
+  assert.deepEqual(site.post(request).project, { githubSubmitted: true, pptSubmitted: false, revision: 1 })
   assert.equal(site.post({ action: 'session' }, teamCode).githubUrl, githubUrl)
   assert.equal(site.post({ action: 'session', id: 'team-02' }, teamCode).code, 'forbidden')
   assert.equal(site.get().projects[id].githubSubmitted, true)
@@ -127,8 +127,8 @@ test('only the administrator receives dashboard data for all teams, without any 
   const response = site.post({ action: 'dashboard' })
   assert.equal(response.teams.length, 18)
   assert.deepEqual(response.teams.find(team => team.id === id), {
-    id, githubUrl, liveRevision: 1, access: { enabled: true, revision: 1 },
-    project: { imageData: '', githubSubmitted: true, revision: 1 },
+    id, githubUrl, pptUrl: '', liveRevision: 1, access: { enabled: true, revision: 1 },
+    project: { imageData: '', githubSubmitted: true, pptSubmitted: false, revision: 1 },
   })
   assert.deepEqual(response.teams.find(team => team.id === 'team-18').access, { enabled: false, revision: 0 })
   const serialized = JSON.stringify(response)
@@ -367,4 +367,53 @@ test('code lookup remains private, year-specific, and tied to the current access
   assert.equal(site.post({ ...read, revision: 3 }).code, 'invalid')
   assert.ok(!site.store.get(id).includes(second))
   assert.equal(site.post({ ...read, year: 2027 }).codeBox, second)
+})
+
+test('team editors can submit a PPT sharing link and public requests expose only its status', () => {
+  const site = fixture()
+  const pptUrl = 'https://drive.google.com/file/d/presentation-id/view?usp=sharing'
+  site.post({ action: 'access', revision: 0, enabled: true, code: teamCode })
+  const submission = { action: 'project', revision: 0, fields: { ...teamFields, githubUrl, pptUrl, pptFile: 'not stored' } }
+  assert.equal(site.post(submission, invalidKey).code, 'forbidden')
+  assert.equal(site.post({ ...submission, id: 'team-02' }, teamCode).code, 'forbidden')
+  const saved = site.post(submission, teamCode)
+  assert.equal(saved.pptUrl, pptUrl)
+  assert.equal(saved.project.pptSubmitted, true)
+  assert.equal(saved.project.pptUrl, undefined)
+  assert.equal(site.post({ action: 'session' }, teamCode).pptUrl, pptUrl)
+  assert.equal(site.post({ action: 'dashboard' }).teams.find(team => team.id === id).pptUrl, pptUrl)
+  assert.equal(site.get({ parameter: { id } }).projects[id].pptSubmitted, true)
+  assert.equal(site.get().projects[id].githubSubmitted, true)
+  assert.ok(!JSON.stringify(site.get()).includes(pptUrl) && !site.store.get(id).includes('not stored'))
+
+  const oldClient = { action: 'project', revision: 1, fields: { ...teamFields, title: '수정한 프로젝트' } }
+  assert.equal(site.post(oldClient, teamCode).pptUrl, pptUrl)
+  assert.equal(site.post({ action: 'githubSubmission', revision: 2, fields: { githubUrl: '' } }).pptUrl, pptUrl)
+  const clear = site.post({ action: 'project', revision: 3, fields: { ...teamFields, pptUrl: '' } }, teamCode)
+  assert.equal(clear.project.pptSubmitted, false)
+  assert.equal(clear.pptUrl, '')
+})
+
+test('admin can save and clear only the PPT link, including in a selected year’s bulk save', () => {
+  const site = fixture()
+  const pptUrl = 'https://example.com/slides.pptx'
+  site.post({ action: 'createYear', year: 2027, front: 1, back: 1 })
+  site.post({ action: 'project', year: 2027, revision: 0, fields: { ...teamFields, githubUrl } })
+  site.post({ action: 'access', year: 2027, revision: 0, enabled: true, code: teamCode })
+  const request = { action: 'submissions', year: 2027, revision: 1, fields: { pptUrl } }
+  assert.equal(site.post(request, teamCode).code, 'forbidden')
+  assert.equal(site.post({ ...request, fields: { pptUrl: 'javascript:alert(1)', githubUrl: '' } }).code, 'invalid')
+  assert.equal(site.get({ parameter: { year: '2027' } }).projects[id].githubSubmitted, true)
+  const saved = site.post(request)
+  assert.deepEqual(saved.project, { githubSubmitted: true, pptSubmitted: true, revision: 2 })
+  const cleared = site.post({ action: 'projectBatch', year: 2027, changes: [
+    { id, action: 'submissions', revision: 2, fields: { pptUrl: '' } },
+    { id: 'team-02', action: 'submissions', revision: 0, fields: { pptUrl } },
+  ] })
+  assert.equal(cleared.projects[0].project.title, teamFields.title)
+  assert.equal(cleared.projects[0].project.pptSubmitted, false)
+  assert.equal(cleared.projects[0].githubUrl, githubUrl)
+  assert.equal(cleared.projects[1].project.pptSubmitted, true)
+  assert.equal(cleared.projects[1].project.title, undefined)
+  assert.deepEqual(site.get().projects, {})
 })

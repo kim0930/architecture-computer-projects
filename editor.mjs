@@ -1,8 +1,8 @@
-import { GITHUB_URL_MAX, LIMITS, coverSource } from './project-rules.mjs?v=2026-15'
-import { mergeProject, projectFields } from './project-data.mjs?v=2026-15'
-import { compressCover } from './cover-image.mjs?v=2026-15'
-import { adminHref, BASE_YEAR } from './archive-years.mjs?v=2026-15'
-import { openTeamCode, sealTeamCode, TEAM_CODE_FORMAT, updateTeamAccess } from './archive-team-codes.mjs?v=2026-15'
+import { GITHUB_URL_MAX, LIMITS, coverSource } from './project-rules.mjs?v=2026-16'
+import { mergeProject, projectFields } from './project-data.mjs?v=2026-16'
+import { compressCover } from './cover-image.mjs?v=2026-16'
+import { adminHref, BASE_YEAR } from './archive-years.mjs?v=2026-16'
+import { openTeamCode, sealTeamCode, TEAM_CODE_FORMAT, updateTeamAccess } from './archive-team-codes.mjs?v=2026-16'
 
 export const ADMIN_SESSION_KEY = 'architectureArchive:admin'
 
@@ -144,13 +144,14 @@ function coverField(el, form, team, onChange) {
   }
 }
 
-export function projectInputs(el, form, team, { includeGitHub = true, onCoverChange = () => {} } = {}) {
+export function projectInputs(el, form, team, { includeSubmissions = true, onCoverChange = () => {} } = {}) {
   field(el, form, '프로젝트 제목', 'title', team.title, { required: true, maxLength: LIMITS.title })
   field(el, form, '프로젝트 소개', 'description', team.description, { rows: 6, maxLength: LIMITS.description })
   field(el, form, '팀 구성원 (한 줄에 한 명)', 'members', team.members.join('\n'), { rows: 3, maxLength: LIMITS.members * (LIMITS.member + 1) })
   field(el, form, '프로젝트 결과물 링크', 'projectUrl', team.projectUrl, { type: 'url', maxLength: LIMITS.url })
-  if (includeGitHub) {
+  if (includeSubmissions) {
     field(el, form, 'GitHub 저장소 주소', 'githubUrl', team.githubUrl ?? '', { type: 'url', maxLength: GITHUB_URL_MAX })
+    field(el, form, 'PPT 파일 링크', 'pptUrl', team.pptUrl ?? '', { type: 'url', maxLength: LIMITS.url })
   }
   return coverField(el, form, team, onCoverChange)
 }
@@ -343,7 +344,7 @@ export function projectControls(el, team, backend, onSaved) {
   }
 
   async function signedIn(token) {
-    const { role, access, githubUrl } = await backend.getSession(team, token)
+    const { role, access, githubUrl, pptUrl } = await backend.getSession(team, token)
     if (role !== 'admin' && role !== 'editor') throw new Error('페이지를 새로고침한 뒤 다시 로그인해 주세요.')
     const admin = role === 'admin'
     const storageKey = admin ? ADMIN_SESSION_KEY : teamStorage
@@ -367,7 +368,7 @@ export function projectControls(el, team, backend, onSaved) {
       onSaved(current)
       return current
     }
-    current = { ...current, githubUrl }
+    current = { ...current, githubUrl, pptUrl }
     view.replaceChildren()
     if (admin) view.append(accessForm(el, current, token, access, backend))
     view.append(projectForm(el, current, save))

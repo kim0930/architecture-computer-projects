@@ -43,8 +43,8 @@ export async function connectArchive() {
       return api({ action: 'createYear', token, year, front, back })
     },
     async getSession({ id, year }, token) {
-      const { role, access, githubUrl } = await api({ action: 'session', id, year, token })
-      return { role, access, githubUrl }
+      const { role, access, githubUrl, pptUrl } = await api({ action: 'session', id, year, token })
+      return { role, access, githubUrl, pptUrl }
     },
     async saveAccess({ id, year }, token, revision, enabled, code, codeBox) {
       return (await api({ action: 'access', id, year, token, revision, enabled, code, codeBox })).access
@@ -60,8 +60,8 @@ export async function connectArchive() {
     },
     async saveProject(team, token, action, fields) {
       const { id, year, liveRevision = 0 } = team
-      const { project, githubUrl } = await api({ action, id, year, token, revision: liveRevision, fields })
-      return { ...project, githubUrl }
+      const { project, githubUrl, pptUrl } = await api({ action, id, year, token, revision: liveRevision, fields })
+      return { ...project, githubUrl, pptUrl }
     },
   }
 }

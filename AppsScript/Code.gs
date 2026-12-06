@@ -6,6 +6,7 @@ const COVER_CHUNK_SIZE = 6000;
 const COVER_CHUNKS = 3;
 const PROJECT_REQUEST_LIMIT = 28000;
 const PROPERTY_STORAGE_LIMIT = 500 * 1024;
+const PROJECT_ACTIONS = ['project', 'githubSubmission', 'submissions'];
 
 function setupArchive() {
   const properties = PropertiesService.getScriptProperties();
@@ -108,7 +109,7 @@ function dashboard_(archive, values) {
     const key = projectKey_(archive.year, team.id);
     const record = recordFrom_(values[key]);
     return {
-      ...team, title: record.project.title, githubUrl: record.githubUrl || '',
+      ...team, title: record.project.title, ...submissionLinks_(record),
       liveRevision: record.projectRevision, access: accessState_(record),
       ...(record.projectRevision ? { project: publicProject_(record, key, values) } : {}),
     };
@@ -156,7 +157,7 @@ function dispatch_(request, properties) {
   if (!admin && !editor) fail_('forbidden', '이 팀의 편집 코드가 올바르지 않거나 만료되었습니다.');
 
   if (request.action === 'session') {
-    const session = { role: admin ? 'admin' : 'editor', githubUrl: record.githubUrl || '' };
+    const session = { role: admin ? 'admin' : 'editor', ...submissionLinks_(record) };
     if (admin) session.access = accessState_(record);
     return session;
   }
@@ -191,14 +192,14 @@ function dispatch_(request, properties) {
     return { access: accessState_(record) };
   }
 
-  if (!['project', 'githubSubmission'].includes(request.action)) fail_('invalid', '지원하지 않는 요청입니다.');
-  if (request.action === 'githubSubmission' && !admin) fail_('forbidden', '관리자만 대시보드에서 주소를 변경할 수 있습니다.');
+  if (!PROJECT_ACTIONS.includes(request.action)) fail_('invalid', '지원하지 않는 요청입니다.');
+  if (request.action !== 'project' && !admin) fail_('forbidden', '관리자만 대시보드에서 제출 링크를 변경할 수 있습니다.');
   const coverChange = updateProject_(record, request);
   saveEntries_(properties, values, recordEntries_(key, record, coverChange));
-  if (request.action === 'githubSubmission') {
-    return { project: { githubSubmitted: !!record.githubUrl, revision: record.projectRevision }, githubUrl: record.githubUrl };
-  }
-  return { project: publicProject_(record, key, values), githubUrl: record.githubUrl || '' };
+  const project = request.action === 'project'
+    ? publicProject_(record, key, values)
+    : { ...submissionStatus_(record), revision: record.projectRevision };
+  return { project, ...submissionLinks_(record) };
 }
 
 function saveProjects_(properties, values, archive, changes) {
@@ -210,7 +211,7 @@ function saveProjects_(properties, values, archive, changes) {
   const records = new Map();
   for (const change of changes) {
     if (!change || !ids.has(change.id) || records.has(change.id)
-      || !['project', 'githubSubmission'].includes(change.action)) {
+      || !PROJECT_ACTIONS.includes(change.action)) {
       fail_('invalid', '저장할 팀 정보를 확인해 주세요.');
     }
     const key = projectKey_(archive.year, change.id);
@@ -226,7 +227,7 @@ function saveProjects_(properties, values, archive, changes) {
   }
   saveEntries_(properties, values, pending);
   const projects = [...records].map(([id, record]) => ({
-    id, project: publicProject_(record, projectKey_(archive.year, id), values), githubUrl: record.githubUrl || '',
+    id, project: publicProject_(record, projectKey_(archive.year, id), values), ...submissionLinks_(record),
   }));
   return { projects };
 }
@@ -235,8 +236,12 @@ function updateProject_(record, request) {
   if (request.revision !== record.projectRevision) fail_('conflict', '다른 변경이 먼저 저장되었습니다. 페이지를 새로고침해 주세요.');
   const fields = request.fields;
   if (!fields || typeof fields !== 'object' || Array.isArray(fields)) fail_('invalid', '저장할 내용을 확인해 주세요.');
-  if (request.action === 'githubSubmission' || Object.prototype.hasOwnProperty.call(fields, 'githubUrl')) {
-    record.githubUrl = githubUrl_(fields.githubUrl);
+  const hasGitHub = Object.prototype.hasOwnProperty.call(fields, 'githubUrl');
+  const hasPpt = Object.prototype.hasOwnProperty.call(fields, 'pptUrl');
+  if (request.action === 'submissions' && !hasGitHub && !hasPpt) fail_('invalid', '제출할 링크를 확인해 주세요.');
+  if (request.action === 'githubSubmission' || hasGitHub) record.githubUrl = githubUrl_(fields.githubUrl);
+  if (request.action !== 'githubSubmission' && hasPpt) {
+    record.pptUrl = url_(fields.pptUrl, false, 'PPT 파일 링크에 유효한 HTTP 또는 HTTPS 주소를 입력해 주세요.');
   }
 
   let coverChange = null;
@@ -268,12 +273,12 @@ function text_(value, limit, required) {
   return value.trim();
 }
 
-function url_(value, image) {
+function url_(value, image, message = '프로젝트 링크 또는 대표 이미지 주소를 확인해 주세요.') {
   const text = text_(value, 1200, false);
   if (!text) return '';
   const parts = /^(https?):\/\/([^/?#\s]+)(?:[/?#][^\s]*)?$/i.exec(text);
   if (!parts || parts[2].includes('@') || text.includes('\\') || (image && parts[1].toLowerCase() !== 'https')) {
-    fail_('invalid', '프로젝트 링크 또는 대표 이미지 주소를 확인해 주세요.');
+    fail_('invalid', message);
   }
   return text;
 }
@@ -330,14 +335,22 @@ function accessState_(record) {
   return { enabled: teamEditingOpen_(record), revision: record.accessRevision };
 }
 
+function submissionLinks_(record) {
+  return { githubUrl: record.githubUrl || '', pptUrl: record.pptUrl || '' };
+}
+
+function submissionStatus_(record) {
+  return { githubSubmitted: !!record.githubUrl, pptSubmitted: !!record.pptUrl };
+}
+
 function publicProject_(record, id, values) {
-  const { codeSubmission, pptSubmission, ...project } = record.project;
+  const { codeSubmission, pptSubmission, pptUrl, ...project } = record.project;
   const image = [];
   for (let index = 0; index < (record.coverParts || 0); index += 1) {
     image.push(values[coverKey_(id, index)] || '');
   }
   return {
-    ...project, imageData: image.join(''), githubSubmitted: !!record.githubUrl, revision: record.projectRevision,
+    ...project, imageData: image.join(''), ...submissionStatus_(record), revision: record.projectRevision,
   };
 }
 
