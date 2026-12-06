@@ -44,3 +44,6 @@
 .editing-session{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:12px}
 .project-action[hidden],.request-status:empty{display:none}
 .project-action:disabled{opacity:.6;cursor:wait}
+
+.team-code-panel{display:grid;gap:8px}
+.team-code-panel:empty{display:none}

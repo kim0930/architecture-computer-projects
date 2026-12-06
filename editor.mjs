@@ -1,5 +1,5 @@
 import { CODE_SUBMISSION, PPT_SUBMISSION, LIMITS } from './project-rules.mjs'
-import { mergeProject, projectFields, submissionFields } from './project-data.mjs?v=2026-5'
+import { mergeProject, projectFields, submissionFields } from './project-data.mjs?v=2026-6'
 
 function field(el, form, label, name, value, { rows, type = 'text', maxLength, options, required = false } = {}) {
   const wrapper = el('label', 'project-field')
@@ -92,7 +92,32 @@ function submissionForm(el, team, save) {
   return details
 }
 
-function accessForm(el, team, token, initial, backend, onAccessChanged) {
+function newTeamCode() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(24)), byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
+function showTeamCode(el, panel, code, status) {
+  const label = el('label', 'project-field', '팀 편집 코드')
+  const value = el('input')
+  value.readOnly = true
+  value.autocomplete = 'off'
+  value.value = code
+  label.append(value)
+  const copy = el('button', 'project-action secondary', '편집 코드 복사')
+  copy.type = 'button'
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code)
+      status.textContent = '편집 코드를 복사했습니다.'
+    } catch {
+      value.select()
+      status.textContent = '선택된 편집 코드를 복사해 주세요.'
+    }
+  })
+  panel.append(el('p', 'form-help', '이 팀의 팀원에게만 코드를 전달하세요.'), label, copy)
+}
+
+function accessForm(el, team, token, initial, backend) {
   const details = el('details', 'project-form-panel')
   details.append(el('summary', '', '관리자 권한 설정'))
   const form = el('form', 'project-form')
@@ -102,22 +127,25 @@ function accessForm(el, team, token, initial, backend, onAccessChanged) {
   const open = submitButton(el, '편집 열기')
   const close = submitButton(el, '편집 닫기', true)
   actions.append(open, close)
-  form.append(actions)
+  const codePanel = el('div', 'team-code-panel')
+  form.append(actions, codePanel)
   let active = initial
   function update() {
     state.textContent = active.enabled ? '편집 열림' : '편집 닫힘'
     state.classList.toggle('is-open', active.enabled)
-    open.hidden = active.enabled
+    open.textContent = active.enabled ? '새 편집 코드 발급' : '편집 열기'
     close.hidden = !active.enabled
   }
   update()
   const status = feedback(el, form)
   handleSave(form, status, async (_data, button) => {
     const enabled = button !== close
-    active = await backend.saveAccess(team.id, token, active.revision, enabled)
+    const code = enabled ? newTeamCode() : ''
+    active = await backend.saveAccess(team.id, token, active.revision, enabled, code)
     update()
-    onAccessChanged(active.enabled)
-    return enabled ? '이 팀의 편집을 열었습니다.' : '이 팀의 편집 권한을 닫았습니다.'
+    codePanel.replaceChildren()
+    if (enabled) showTeamCode(el, codePanel, code, status)
+    return enabled ? '이 팀의 편집 코드를 발급했습니다.' : '이 팀의 편집을 닫았습니다. 기존 코드는 만료되었습니다.'
   })
   details.append(form)
   return details
@@ -139,11 +167,12 @@ export function projectControls(el, team, backend, onSaved) {
 
   let current = team
   const adminStorage = 'architectureArchive:admin'
+  const teamStorage = 'architectureArchive:editor:' + team.id
 
-  function remember(value) {
+  function remember(key, value) {
     try {
-      if (value) sessionStorage.setItem(adminStorage, value)
-      else sessionStorage.removeItem(adminStorage)
+      if (value) sessionStorage.setItem(key, value)
+      else sessionStorage.removeItem(key)
     } catch {
       // A browser can block storage. The active editor stays usable in this tab.
     }
@@ -151,7 +180,11 @@ export function projectControls(el, team, backend, onSaved) {
 
   function lastSession() {
     try {
-      return sessionStorage.getItem(adminStorage)
+      for (const key of [adminStorage, teamStorage]) {
+        const token = sessionStorage.getItem(key)
+        if (token) return { key, token }
+      }
+      return null
     } catch {
       return null
     }
@@ -161,7 +194,7 @@ export function projectControls(el, team, backend, onSaved) {
     view.replaceChildren()
     session.replaceChildren()
     const form = el('form', 'project-form')
-    field(el, form, '관리자 키', 'token', '', { type: 'password', required: true, maxLength: 64 })
+    field(el, form, '관리자 키 또는 팀 편집 코드', 'token', '', { type: 'password', required: true, maxLength: 64 })
     form.elements.token.autocomplete = 'off'
     form.append(submitButton(el, '편집 시작'))
     const status = feedback(el, form)
@@ -174,15 +207,18 @@ export function projectControls(el, team, backend, onSaved) {
   }
 
   async function signedIn(token) {
-    const access = await backend.getAccess(team.id, token)
-    remember(token)
+    const { role, access } = await backend.getSession(team.id, token)
+    if (role !== 'admin' && role !== 'editor') throw new Error('페이지를 새로고침한 뒤 다시 로그인해 주세요.')
+    const admin = role === 'admin'
+    const storageKey = admin ? adminStorage : teamStorage
+    remember(storageKey, token)
     const logout = el('button', 'project-action secondary', '편집 종료')
     logout.type = 'button'
     logout.addEventListener('click', () => {
-      remember('')
+      remember(storageKey, '')
       signedOut()
     })
-    session.replaceChildren(el('p', 'form-help', '관리자로 편집 중'), logout)
+    session.replaceChildren(el('p', 'form-help', admin ? '관리자로 편집 중' : '팀원으로 편집 중'), logout)
 
     const save = async (action, fields) => {
       const updated = await backend.saveProject(current, token, action, fields)
@@ -190,20 +226,16 @@ export function projectControls(el, team, backend, onSaved) {
       onSaved(current)
     }
     view.replaceChildren()
-    const editor = projectForm(el, current, save)
-    editor.hidden = !access.enabled
-    view.append(
-      accessForm(el, current, token, access, backend, enabled => { editor.hidden = !enabled }),
-      editor,
-      submissionForm(el, current, save),
-    )
+    if (admin) view.append(accessForm(el, current, token, access, backend))
+    view.append(projectForm(el, current, save))
+    if (admin) view.append(submissionForm(el, current, save))
   }
 
   const saved = lastSession()
   if (saved) {
     session.append(el('p', 'form-help', '이 팀의 편집 권한을 확인하는 중…'))
-    signedIn(saved).catch(error => {
-      if (error.code === 'forbidden') remember('')
+    signedIn(saved.token).catch(error => {
+      if (error.code === 'forbidden') remember(saved.key, '')
       signedOut(messageFor(error))
     })
   } else {

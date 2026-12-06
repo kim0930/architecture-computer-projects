@@ -35,11 +35,12 @@ export async function connectArchive() {
     async readProject(id) {
       return (await api()).projects[id]
     },
-    async getAccess(id, token) {
-      return (await api({ action: 'session', id, token })).access
+    async getSession(id, token) {
+      const { role, access } = await api({ action: 'session', id, token })
+      return { role, access }
     },
-    async saveAccess(id, token, revision, enabled) {
-      return (await api({ action: 'access', id, token, revision, enabled })).access
+    async saveAccess(id, token, revision, enabled, code) {
+      return (await api({ action: 'access', id, token, revision, enabled, code })).access
     },
     async saveProject(team, token, action, fields) {
       const { project } = await api({ action, id: team.id, token, revision: team.liveRevision ?? 0, fields })

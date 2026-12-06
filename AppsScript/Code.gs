@@ -55,22 +55,34 @@ function doPost(event) {
 function dispatch_(request, properties) {
   if (!request || !ARCHIVE_TEAMS.includes(request.id)) fail_('invalid', '프로젝트가 올바르지 않습니다.');
   const adminCode = properties.getProperty(ADMIN_CODE_PROPERTY);
-  if (!adminCode || typeof request.token !== 'string' || !equal_(adminCode, request.token)) {
-    fail_('forbidden', '관리자 키가 올바르지 않습니다.');
+  if (typeof request.token !== 'string' || !/^(?:[a-f0-9]{64}|[a-f0-9]{48})$/.test(request.token)) {
+    fail_('forbidden', '관리자 키 또는 이 팀의 편집 코드를 확인해 주세요.');
   }
   const record = recordFrom_(properties.getProperty(request.id));
+  const admin = !!adminCode && equal_(adminCode, request.token);
+  const editor = !admin && teamEditingOpen_(record) && /^[a-f0-9]{48}$/.test(request.token)
+    && equal_(record.editHash, hash_(request.token));
+  if (!admin && !editor) fail_('forbidden', '이 팀의 편집 코드가 올바르지 않거나 만료되었습니다.');
 
-  if (request.action === 'session') return { access: accessState_(record) };
+  if (request.action === 'session') {
+    return admin ? { role: 'admin', access: accessState_(record) } : { role: 'editor' };
+  }
   if (request.action === 'access') {
+    if (!admin) fail_('forbidden', '관리자만 팀 편집 권한을 변경할 수 있습니다.');
     if (request.revision !== record.accessRevision) fail_('conflict', '권한이 변경되었습니다. 페이지를 새로고침해 주세요.');
     if (typeof request.enabled !== 'boolean') fail_('invalid', '편집 권한 상태를 확인해 주세요.');
+    if (request.enabled && (typeof request.code !== 'string' || !/^[a-f0-9]{48}$/.test(request.code))) {
+      fail_('invalid', '최신 페이지에서 새 팀 편집 코드를 발급해 주세요.');
+    }
     record.editingEnabled = request.enabled;
+    record.editHash = request.enabled ? hash_(request.code) : '';
     record.accessRevision += 1;
     saveRecord_(properties, request.id, record);
     return { access: accessState_(record) };
   }
 
   if (!['project', 'submission'].includes(request.action)) fail_('invalid', '지원하지 않는 요청입니다.');
+  if (request.action === 'submission' && !admin) fail_('forbidden', '관리자만 제출 상태를 변경할 수 있습니다.');
   if (request.revision !== record.projectRevision) fail_('conflict', '다른 변경이 먼저 저장되었습니다. 페이지를 새로고침해 주세요.');
   const fields = request.fields;
   if (!fields || typeof fields !== 'object' || Array.isArray(fields)) fail_('invalid', '저장할 내용을 확인해 주세요.');
@@ -80,7 +92,6 @@ function dispatch_(request, properties) {
     record.project.codeSubmission = fields.codeSubmission;
     record.project.pptSubmission = fields.pptSubmission;
   } else {
-    if (!record.editingEnabled) fail_('forbidden', '이 팀의 프로젝트 편집이 닫혀 있습니다.');
     record.project.title = text_(fields.title, 120, true);
     record.project.description = text_(fields.description, 2400);
     const members = text_(fields.members, 1420);
@@ -121,12 +132,21 @@ function equal_(a, b) {
   return difference === 0;
 }
 
+function hash_(value) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, value, Utilities.Charset.UTF_8)
+    .map(byte => (byte & 255).toString(16).padStart(2, '0')).join('');
+}
+
 function recordFrom_(value) {
   return value ? JSON.parse(value) : { editingEnabled: false, accessRevision: 0, projectRevision: 0, project: {} };
 }
 
+function teamEditingOpen_(record) {
+  return record.editingEnabled === true && typeof record.editHash === 'string' && record.editHash.length === 64;
+}
+
 function accessState_(record) {
-  return { enabled: record.editingEnabled === true, revision: record.accessRevision };
+  return { enabled: teamEditingOpen_(record), revision: record.accessRevision };
 }
 
 function publicProject_(record) {
