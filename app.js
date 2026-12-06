@@ -1,12 +1,13 @@
-import { projectControls } from './editor.mjs?v=2026-18';
-import { coverSource, projectUrl } from './project-rules.mjs?v=2026-18';
-import { mergeProject } from './project-data.mjs?v=2026-18';
-import { connectArchive } from './archive-backend.mjs?v=2026-18';
-import { adminHref, archiveHref, BASE_YEAR, teamHref, yearOptions, yearTeams } from './archive-years.mjs?v=2026-18';
+import { projectControls } from './editor.mjs?v=2026-19';
+import { coverSource, projectUrl } from './project-rules.mjs?v=2026-19';
+import { mergeProject } from './project-data.mjs?v=2026-19';
+import { connectArchive } from './archive-backend.mjs?v=2026-19';
+import { adminHref, archiveHref, BASE_YEAR, teamHref, yearOptions, yearTeams } from './archive-years.mjs?v=2026-19';
+import { teamEngagement } from './engagement.mjs?v=2026-19';
 
 async function renderArchive() {
   'use strict';
-  const response = await fetch('./projects.json?v=2026-18', { cache: 'no-cache' });
+  const response = await fetch('./projects.json?v=2026-19', { cache: 'no-cache' });
   if (!response.ok) throw new Error('Could not load projects.json');
   const { course, teams: baseline } = await response.json();
   const classNames = { front: '앞반', back: '뒷반' };
@@ -53,17 +54,25 @@ async function renderArchive() {
     box.append(image);
     return box;
   }
-  function submissionStatus(team, resultUrl = projectUrl(team.projectUrl)) {
+  function submissionStatus(team, resultUrl = projectUrl(team.projectUrl), clickable = false) {
     const row = el('div', 'submission-status');
     const statuses = [
-      ['GitHub 주소', team.githubSubmitted],
-      ['PPT 링크', team.pptSubmitted],
-      ['웹주소 링크', Boolean(resultUrl)],
+      ['GitHub 주소', team.githubSubmitted, team.githubUrl],
+      ['PPT 링크', team.pptSubmitted, team.pptUrl],
+      ['웹주소 링크', Boolean(resultUrl), resultUrl],
     ];
-    for (const [label, submitted] of statuses) {
-      const badge = el('span', submitted ? 'submission-badge submitted' : 'submission-badge', label);
-      badge.setAttribute('role', 'img');
-      badge.setAttribute('aria-label', `${label} ${submitted ? '제출' : '미제출'}`);
+    for (const [label, submitted, destination] of statuses) {
+      const url = clickable ? projectUrl(destination) : '';
+      const badge = el(url ? 'a' : 'span', submitted || url ? 'submission-badge submitted' : 'submission-badge', label);
+      if (url) {
+        badge.href = url;
+        badge.target = '_blank';
+        badge.rel = 'noopener noreferrer';
+        badge.setAttribute('aria-label', `${label} 열기 (새 탭)`);
+      } else {
+        badge.setAttribute('role', 'img');
+        badge.setAttribute('aria-label', `${label} ${submitted ? '제출' : '미제출'}`);
+      }
       row.append(badge);
     }
     return row;
@@ -72,7 +81,7 @@ async function renderArchive() {
     const value = course[node.dataset.course];
     if (typeof value === 'string' && value) node.textContent = value;
   });
-  function renderHome(projects) {
+  function renderHome(projects, counts = {}) {
     $('#team-count').textContent = String(projects.length).padStart(2,'0');
     $('#sample-note').hidden = !projects.some(team => team.sample);
     for (const [sectionId, label] of Object.entries(classNames)) {
@@ -82,10 +91,10 @@ async function renderArchive() {
       section.querySelector('.class-count').textContent = `${classTeams.length}팀`;
       grid.replaceChildren();
       if (!classTeams.length) grid.append(el('p','empty-state','아직 등록된 팀 프로젝트가 없습니다.'));
-      for (const team of classTeams) grid.append(projectCard(team, label));
+      for (const team of classTeams) grid.append(projectCard(team, label, counts[team.id]));
     }
   }
-  function projectCard(team, label) {
+  function projectCard(team, label, { likes = 0, comments = 0 } = {}) {
     const card = el('a', 'project-card');
     card.href = teamHref(team);
     card.setAttribute('aria-label', `${label} ${team.number}팀 ${teamTitle(team)} 소개 보기`);
@@ -97,11 +106,14 @@ async function renderArchive() {
     const bottom = el('div', 'card-bottom');
     const status = submissionStatus(team);
     status.id = `submission-${team.id}`;
-    card.setAttribute('aria-describedby', status.id);
+    const engagement = el('div', 'card-engagement');
+    engagement.id = `engagement-${team.id}`;
+    engagement.append(el('span', '', `댓글 ${comments}`), el('span', '', `좋아요 ${likes}`));
+    card.setAttribute('aria-describedby', `${status.id} ${engagement.id}`);
     const arrow = el('span', 'card-arrow', '→');
     arrow.setAttribute('aria-hidden', 'true');
     bottom.append(status, arrow);
-    body.append(heading, bottom);
+    body.append(heading, bottom, engagement);
     card.append(top, graphic(team), body);
     return card;
   }
@@ -132,7 +144,9 @@ async function renderArchive() {
       for (const name of names) list.append(el('li','',name));
       members.append(list);
     } else members.append(el('p','','팀원 정보가 등록될 예정입니다.'));
-    info.append(description,members);
+    const juniors = el('section', 'detail-section junior-message');
+    juniors.append(el('h2', '', '후배들에게 한마디'), el('p', '', team.messageToJuniors?.trim() || '아직 등록된 한마디가 없습니다.'));
+    info.append(description, members, juniors);
     const panel = el('section','result-panel');
     const url = projectUrl(team.projectUrl);
     panel.append(el('p','eyebrow','03 / PROJECT OUTPUT'),el('h2','','프로젝트 결과물'),el('p','',url ? '팀에서 완성한 프로젝트 결과물을 확인하세요.' : '결과물 링크가 등록되면 이곳에서 확인할 수 있습니다.'));
@@ -141,11 +155,11 @@ async function renderArchive() {
     } else {
       const disabled = el('span','result-button disabled','결과물 링크 등록 예정');disabled.setAttribute('aria-disabled','true');panel.append(disabled);
     }
-    panel.append(submissionStatus(team, url));
+    panel.append(submissionStatus(team, url, true));
     detail.append(info,panel);
     return [hero, detail];
   }
-  function renderTeam(team, classmates, backend) {
+  function renderTeam(team, classmates, backend, activity) {
     const content = $('#team-content');
     if (!team) {
       const empty = el('section', 'empty-state');
@@ -181,7 +195,7 @@ async function renderArchive() {
       detailView.replaceChildren(detail);
     };
     showData(team);
-    content.replaceChildren(heroView, editing, detailView);
+    content.replaceChildren(heroView, editing, detailView, teamEngagement(el, team, activity, backend));
     const nav = el('nav','team-navigation');nav.setAttribute('aria-label','이전 및 다음 팀');
     const position = classmates.indexOf(team);
     if (position > 0) {
@@ -223,7 +237,7 @@ async function renderArchive() {
     archive = { year: BASE_YEAR, years: [BASE_YEAR], projects: {} };
   }
 
-  const { year, years, projects } = archive;
+  const { year, years, projects, activity } = archive;
   const teams = yearTeams(archive, baseline).map(team => mergeProject(team, projects[team.id]));
   for (const link of document.querySelectorAll('[data-year-projects]')) link.href = archiveHref(year, '#projects');
   for (const link of document.querySelectorAll('[data-year-admin]')) link.href = adminHref(year);
@@ -231,6 +245,7 @@ async function renderArchive() {
   if (home) {
     document.title = `${year}년도 ${course.course} | 팀 프로젝트`;
     $('.course-year strong').textContent = year;
+    $('.hero').dataset.theme = year === BASE_YEAR ? 'fire-horse' : 'standard';
     const yearSelect = $('#archive-year');
     yearOptions(yearSelect, years, year);
     yearSelect.disabled = false;
@@ -238,11 +253,11 @@ async function renderArchive() {
       location.href = archiveHref(yearSelect.value, '#projects');
     });
     $('#archive-status').textContent = fallback ? '저장된 최신 프로젝트 정보를 불러오지 못했습니다.' : '';
-    renderHome(teams);
+    renderHome(teams, activity?.counts);
   } else {
     const team = teams.find(item => item.id === id);
     const classmates = team ? teams.filter(item => item.section === team.section) : [];
-    renderTeam(team, classmates, backend);
+    renderTeam(team, classmates, backend, activity);
   }
 }
 

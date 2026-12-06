@@ -1,4 +1,4 @@
-export const LIMITS = { title: 120, description: 2400, members: 20, member: 70, url: 1200 }
+export const LIMITS = { title: 120, description: 2400, members: 20, member: 70, url: 1200, juniorMessage: 500, comment: 300 }
 export const GITHUB_URL_MAX = 500
 export const COVER_DATA_LIMIT = 18000
 

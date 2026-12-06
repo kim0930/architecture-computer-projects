@@ -448,3 +448,70 @@ test('administrators can save and clear a result URL alongside the private links
   assert.equal(site.get().projects[id].title, teamFields.title)
   assert.equal(site.get().projects[id].projectUrl, '')
 })
+
+test('the opted-in team detail publishes the three links and advice while the archive omits private link fields', () => {
+  const site = fixture()
+  const pptUrl = 'https://example.org/slides.pptx'
+  const messageToJuniors = '작은 모델부터 여러 번 검증하세요.'
+  site.post({ action: 'project', revision: 0, fields: { ...teamFields, githubUrl, pptUrl, messageToJuniors } })
+  site.post({ action: 'project', revision: 1, fields: teamFields })
+  const archive = site.get({ parameter: { year: '2026' } })
+  assert.equal(archive.projects[id].githubUrl, undefined)
+  assert.equal(archive.projects[id].pptUrl, undefined)
+  const detail = site.get({ parameter: { year: '2026', id, detail: '1' } })
+  assert.equal(detail.projects[id].githubUrl, githubUrl)
+  assert.equal(detail.projects[id].pptUrl, pptUrl)
+  assert.equal(detail.projects[id].projectUrl, teamFields.projectUrl)
+  assert.equal(detail.projects[id].messageToJuniors, messageToJuniors)
+  assert.ok(!JSON.stringify(detail).includes(site.admin))
+  assert.deepEqual(detail.activity, { counts: {}, comments: [] })
+})
+
+test('each active team can like and comment once per project, including after its code is rotated', () => {
+  const site = fixture()
+  const actor = 'team-02'
+  site.post({ id: actor, action: 'access', revision: 0, enabled: true, code: teamCode })
+  const like = { action: 'like' }
+  const comment = { action: 'comment', comment: '건축 모형을 더 보고 싶어요.' }
+  assert.equal(site.post(like).code, 'forbidden')
+  assert.equal(site.post(like, invalidKey).code, 'forbidden')
+  assert.equal(site.post({ ...comment, comment: ' ' }, teamCode).code, 'invalid')
+  assert.equal(site.post({ ...comment, comment: '가'.repeat(301) }, teamCode).code, 'invalid')
+  assert.equal(site.post(like, teamCode).already, false)
+  assert.equal(site.post(like, teamCode).already, true)
+  assert.equal(site.post(comment, teamCode).already, false)
+  assert.equal(site.post(comment, teamCode).already, true)
+  assert.equal(site.post({ ...comment, comment: '다른 내용' }, teamCode).code, 'duplicate')
+
+  site.post({ id: actor, action: 'access', revision: 1, enabled: true, code: newCode })
+  assert.equal(site.post(like, teamCode).code, 'forbidden')
+  assert.equal(site.post(like, newCode).already, true)
+  assert.equal(site.post(comment, newCode).already, true)
+  assert.equal(site.post({ ...like, id: 'team-03' }, newCode).already, false)
+  const home = site.get({ parameter: { latest: '1' } })
+  assert.deepEqual(home.activity.counts[id], { likes: 1, comments: 1 })
+  assert.deepEqual(home.activity.counts['team-03'], { likes: 1, comments: 0 })
+  assert.equal(home.activity.comments, undefined)
+  const detail = site.get({ parameter: { id, year: '2026', detail: '1' } })
+  assert.equal(detail.activity.comments[0].text, comment.comment)
+  assert.deepEqual(Object.keys(detail.activity.comments[0]).sort(), ['date', 'text'])
+  assert.ok(!JSON.stringify(detail.activity).includes(teamCode))
+  assert.ok(!JSON.stringify(detail.activity).includes(actor))
+})
+
+test('comments and likes stay with their target year and can be added from a different registered year', () => {
+  const site = fixture()
+  site.post({ action: 'createYear', year: 2027, front: 1, back: 1 })
+  site.post({ id: 'team-02', action: 'access', year: 2027, revision: 0, enabled: true, code: teamCode })
+  assert.equal(site.post({ action: 'like', year: 2026 }, teamCode).already, false)
+  assert.equal(site.post({ action: 'like', year: 2027 }, teamCode).already, false)
+  assert.equal(site.post({ action: 'comment', year: 2027, comment: '2027년 댓글' }, teamCode).already, false)
+  assert.deepEqual(site.get({ parameter: { year: '2026', id } }).activity, {
+    counts: { [id]: { likes: 1, comments: 0 } }, comments: [],
+  })
+  const later = site.get({ parameter: { year: '2027', id } })
+  assert.deepEqual(later.activity.counts[id], { likes: 1, comments: 1 })
+  assert.equal(later.activity.comments[0].text, '2027년 댓글')
+  site.post({ id: 'team-02', action: 'access', year: 2027, revision: 1, enabled: false })
+  assert.equal(site.post({ action: 'like', year: 2026 }, teamCode).code, 'forbidden')
+})

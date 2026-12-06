@@ -9,7 +9,13 @@ export function projectFields(input) {
   if (names.length > LIMITS.members || names.some(name => name.length > LIMITS.member)) {
     throw new Error('팀 구성원은 이름당 70자, 최대 20명까지 입력할 수 있습니다.')
   }
-  return { title, description, members: [...new Set(names)].join('\n'), ...submissionFields(input), sample: false }
+  const extra = {}
+  if (input.messageToJuniors !== undefined) {
+    const message = input.messageToJuniors.trim()
+    if (message.length > LIMITS.juniorMessage) throw new Error('후배들에게 한마디는 500자 이내로 입력해 주세요.')
+    extra.messageToJuniors = message
+  }
+  return { title, description, members: [...new Set(names)].join('\n'), ...extra, ...submissionFields(input), sample: false }
 }
 
 function sharedLink(value, label) {

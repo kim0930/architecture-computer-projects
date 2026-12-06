@@ -1,9 +1,9 @@
-import { connectArchive } from './archive-backend.mjs?v=2026-18'
-import { ADMIN_SESSION_KEY, keepEditToken, readEditToken, showTeamCode, revealTeamCode, projectInputs } from './editor.mjs?v=2026-18'
-import { GITHUB_URL_MAX, LIMITS, projectUrl } from './project-rules.mjs?v=2026-18'
-import { mergeProject, projectFields, submissionFields } from './project-data.mjs?v=2026-18'
-import { adminHref, archiveHref, BASE_YEAR, teamHref, yearOptions, yearTeams } from './archive-years.mjs?v=2026-18'
-import { updateTeamAccess } from './archive-team-codes.mjs?v=2026-18'
+import { connectArchive } from './archive-backend.mjs?v=2026-19'
+import { ADMIN_SESSION_KEY, keepEditToken, readEditToken, showTeamCode, revealTeamCode, projectInputs } from './editor.mjs?v=2026-19'
+import { GITHUB_URL_MAX, LIMITS, projectUrl } from './project-rules.mjs?v=2026-19'
+import { mergeProject, projectFields, submissionFields } from './project-data.mjs?v=2026-19'
+import { adminHref, archiveHref, BASE_YEAR, teamHref, yearOptions, yearTeams } from './archive-years.mjs?v=2026-19'
+import { updateTeamAccess } from './archive-team-codes.mjs?v=2026-19'
 
 const content = document.querySelector('#admin-content')
 const logout = document.querySelector('#admin-logout')
@@ -162,8 +162,8 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
     for (const link of links) link.saved = link.input.value = team[link.name] ?? ''
     teamTitle.textContent = team.title
     if (image) {
-      const { title, description, members } = team
-      for (const [name, value] of Object.entries({ title, description, members: members.join('\n') })) {
+      const { title, description, members, messageToJuniors = '' } = team
+      for (const [name, value] of Object.entries({ title, description, members: members.join('\n'), messageToJuniors })) {
         form.elements[name].value = value
       }
       cover.saved(team, image.pending)
@@ -467,7 +467,7 @@ function loginForm(login, message = '') {
 }
 
 async function start() {
-  const [backend, response] = await Promise.all([connectArchive(), fetch('projects.json?v=2026-18', { cache: 'no-cache' })])
+  const [backend, response] = await Promise.all([connectArchive(), fetch('projects.json?v=2026-19', { cache: 'no-cache' })])
   if (!backend || !response.ok) throw new Error('관리자 화면을 불러올 수 없습니다. 새로고침해 주세요.')
   const { teams: baseline } = await response.json()
   const login = async token => {

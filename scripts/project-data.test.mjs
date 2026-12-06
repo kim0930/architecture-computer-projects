@@ -67,3 +67,11 @@ test('the submission-only save validates a standalone result link and omits othe
   assert.deepEqual(submissionFields({ projectUrl: ' ' }), { projectUrl: '' })
   assert.throws(() => submissionFields({ projectUrl: 'file:///result.html' }), /결과물 링크/)
 })
+
+test('the junior message is optional, trimmed, and limited to 500 characters', () => {
+  const input = { ...sample, members: '' }
+  assert.equal(projectFields({ ...input, messageToJuniors: '  작은 모형부터 실험해 보세요. ' }).messageToJuniors, '작은 모형부터 실험해 보세요.')
+  assert.equal(projectFields({ ...input, messageToJuniors: '' }).messageToJuniors, '')
+  assert.equal(projectFields(input).messageToJuniors, undefined)
+  assert.throws(() => projectFields({ ...input, messageToJuniors: '예'.repeat(501) }), /500자/)
+})

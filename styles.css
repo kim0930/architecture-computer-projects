@@ -233,21 +233,6 @@ h2{font-size:clamp(28px,3vw,39px);font-weight:800;letter-spacing:-.065em;line-he
   font-size: clamp(14px, 1.25vw, 17px);
   word-break: keep-all;
 }
-.hero-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 24px;
-  margin-top: 26px;
-  padding: 9px 13px;
-  border: 1px solid #868686;
-  color: #fff;
-  font-size: 13px;
-  font-weight: 700;
-  transition: background .16s, color .16s;
-}
-.hero-link span {font-size: 17px; line-height: 1}
-.hero-link:hover {background: #fff; color: var(--dark)}
-.hero-link:focus-visible {outline-color: #fff}
 .projects {padding-block: clamp(32px, 5vw, 68px); scroll-margin-top: 16px}
 .section-heading {
   display: flex;
@@ -349,7 +334,6 @@ h2{font-size:clamp(28px,3vw,39px);font-weight:800;letter-spacing:-.065em;line-he
   .course-year strong {font-size: clamp(91px, 24vw, 158px)}
   .hero h1 {font-size: clamp(39px, 10vw, 60px)}
   .hero-description {margin-top: 12px}
-  .hero-link {margin-top: 18px}
   .section-heading {padding-bottom: 13px}
   .class-projects {padding-top: 19px}
   .class-projects + .class-projects {margin-top: 27px}
@@ -363,3 +347,81 @@ h2{font-size:clamp(28px,3vw,39px);font-weight:800;letter-spacing:-.065em;line-he
 @media (max-width: 370px) {
   .class-navigation a {gap: 5px; padding-inline: 8px}
 }
+
+/* 2026 Red Horse archive banner */
+.hero[data-theme="fire-horse"] {background:#16080a;color:#fff6ed}
+.hero[data-theme="fire-horse"]::before {
+  mask-image:none;
+  background:
+    linear-gradient(90deg,#120709 1%,#120709a3 29%,transparent 66%),
+    url("assets/red-horse-2026.jpg") center 21% / cover no-repeat;
+}
+.hero[data-theme="fire-horse"] .hero-inner {
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  justify-content:center;
+  gap:clamp(16px,2.4vw,34px);
+  min-height:clamp(430px,42vw,620px);
+  padding-block:clamp(46px,5.4vw,85px);
+}
+.hero[data-theme="fire-horse"] .course-year {gap:12px}
+.hero[data-theme="fire-horse"] .course-year strong {font-size:clamp(90px,13.7vw,200px);letter-spacing:-.073em}
+.hero[data-theme="fire-horse"] .course-year span {color:#efbbaa}
+.hero[data-theme="fire-horse"] .hero-copy {border:0;padding:0}
+.hero[data-theme="fire-horse"] h1 {font-size:clamp(37px,5.1vw,71px);line-height:1.04;letter-spacing:-.065em}
+.hero[data-theme="fire-horse"] .hero-description {margin-top:13px;color:#eacbc1}
+@media (max-width:660px) {
+  .hero[data-theme="fire-horse"]::before {
+    background:
+      linear-gradient(90deg,#16080af5 0%,#16080a6e 53%,#16080a20 100%),
+      linear-gradient(0deg,#16080a 0%,transparent 40%),
+      url("assets/red-horse-2026.jpg") 64% top / auto 93% no-repeat;
+  }
+  .hero[data-theme="fire-horse"] .hero-inner {min-height:390px;padding-block:36px}
+  .hero[data-theme="fire-horse"] .course-year strong {font-size:clamp(82px,22vw,135px)}
+  .hero[data-theme="fire-horse"] h1 {font-size:clamp(35px,9vw,59px)}
+}
+
+/* Team links and discussion */
+a.submission-badge {text-decoration:underline;text-underline-offset:3px}
+a.submission-badge:hover {background:#6a2022;color:#fff}
+.result-panel a.submission-badge:focus-visible {outline-color:#fff}
+.card-engagement {
+  display:flex;
+  flex-wrap:wrap;
+  gap:4px 14px;
+  padding-top:8px;
+  border-top:1px solid var(--line);
+  color:var(--muted);
+  font-size:12px;
+  font-variant-numeric:tabular-nums;
+}
+.junior-message {padding-left:14px;border-left:3px solid #9a292c}
+.team-engagement {padding:25px 0 6px;border-top:1px solid var(--line)}
+.engagement-header,.engagement-title {display:flex;align-items:center;gap:10px}
+.engagement-header {justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}
+.engagement-title h2 {margin:0}
+.engagement-count {color:var(--muted);font:700 14px var(--mono)}
+.engagement-form {
+  max-width:680px;
+  padding:15px;
+  border:1px solid var(--line);
+  background:var(--surface);
+}
+.engagement-form[hidden],.engagement-form .project-field[hidden],.engagement-list[hidden] {display:none}
+.engagement-form .engagement-comment {justify-self:start}
+.project-action.engagement-comment {background:#802126;border-color:#802126}
+.project-action.engagement-comment:hover:not(:disabled) {background:#65181d}
+.engagement-like {font-variant-numeric:tabular-nums}
+.team-engagement .request-status:not(:empty) {margin:12px 0}
+.engagement-list {
+  max-width:760px;
+  list-style:none;
+  padding:0;
+  margin:15px 0 0;
+  border-top:1px solid var(--line);
+}
+.engagement-list li {padding:11px 0;border-bottom:1px solid var(--line)}
+.engagement-list p {white-space:pre-wrap;overflow-wrap:anywhere}
+.engagement-list time {font-size:12px;color:var(--muted)}

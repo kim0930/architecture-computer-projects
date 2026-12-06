@@ -33,8 +33,12 @@ export async function connectArchive() {
   return {
     async readArchive(year, id) {
       const query = year === undefined ? { latest: '1' } : { year }
-      if (id) query.id = id
+      if (id) Object.assign(query, { id, detail: '1' })
       return api(null, query)
+    },
+    async recordActivity({ id, year }, token, action, comment) {
+      const { activity, already } = await api({ action, id, year, token, comment })
+      return { activity, already }
     },
     async readDashboard(token, year) {
       return api({ action: 'dashboard', token, year, latest: year === undefined })

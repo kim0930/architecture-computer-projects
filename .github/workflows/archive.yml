@@ -26,7 +26,8 @@ jobs:
       - name: Stage website
         run: |
           mkdir _site
-          cp index.html team.html admin.html styles.css app.js admin.mjs editor.mjs project-rules.mjs projects.json project-data.mjs archive-backend.mjs archive-years.mjs archive-team-codes.mjs backend-config.mjs cover-image.mjs _site/
+          cp index.html team.html admin.html styles.css app.js admin.mjs editor.mjs project-rules.mjs projects.json project-data.mjs archive-backend.mjs archive-years.mjs archive-team-codes.mjs backend-config.mjs cover-image.mjs engagement.mjs _site/
+          cp -r assets _site/
       - uses: actions/upload-pages-artifact@v5.0.0
         with:
           path: _site

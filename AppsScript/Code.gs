@@ -7,6 +7,8 @@ const COVER_CHUNKS = 3;
 const PROJECT_REQUEST_LIMIT = 28000;
 const PROPERTY_STORAGE_LIMIT = 500 * 1024;
 const PROJECT_ACTIONS = ['project', 'githubSubmission', 'submissions'];
+const COMMENT_LIMIT = 300;
+const JUNIOR_MESSAGE_LIMIT = 500;
 
 function setupArchive() {
   const properties = PropertiesService.getScriptProperties();
@@ -23,7 +25,7 @@ function setupArchive() {
 
 function doGet(event) {
   try {
-    const { id, year, latest } = (event && event.parameter) || {};
+    const { id, year, latest, detail } = (event && event.parameter) || {};
     const values = PropertiesService.getScriptProperties().getProperties();
     const archive = archive_(values, year, latest === '1');
     if (id && !archive.teams.some(team => team.id === id)) fail_('invalid', '이 연도에서 팀을 찾을 수 없습니다.');
@@ -32,9 +34,12 @@ function doGet(event) {
       if (id && id !== team.id) continue;
       const key = projectKey_(archive.year, team.id);
       const record = recordFrom_(values[key]);
-      if (record.projectRevision) projects[team.id] = publicProject_(record, key, values);
+      if (!record.projectRevision) continue;
+      projects[team.id] = publicProject_(record, key, values);
+      if (id && detail === '1') Object.assign(projects[team.id], submissionLinks_(record));
     }
-    const selection = year !== undefined || latest === '1' ? archive : {};
+    const selected = year !== undefined || latest === '1' || detail === '1';
+    const selection = selected ? { ...archive, activity: projectActivity_(archive.year, values, id) } : {};
     return json_({ ok: true, ...selection, projects });
   } catch (error) {
     return errorResponse_(error);
@@ -150,6 +155,9 @@ function dispatch_(request, properties) {
   if (request.action === 'projectBatch') return saveProjects_(properties, values, archive, request.changes);
 
   if (!archive.teams.some(team => team.id === request.id)) fail_('invalid', '이 연도에서 팀을 찾을 수 없습니다.');
+  if (request.action === 'comment' || request.action === 'like') {
+    return saveActivity_(request, archive, properties, values);
+  }
   const key = projectKey_(archive.year, request.id);
   const record = recordFrom_(values[key]);
   const editor = !admin && teamEditingOpen_(record) && /^[a-f0-9]{48}$/.test(request.token)
@@ -205,6 +213,64 @@ function dispatch_(request, properties) {
   return { project, ...submissionLinks_(record) };
 }
 
+function reactionActor_(years, values, token) {
+  if (!/^[a-f0-9]{48}$/.test(token)) fail_('forbidden', '사용 중인 팀 편집 코드를 입력해 주세요.');
+  const hash = hash_(token);
+  let actor;
+  for (const [key, value] of Object.entries(values)) {
+    const match = /^(?:(\d{4}):)?(team-\d{2,3})$/.exec(key);
+    if (!match) continue;
+    const year = match[1] ? Number(match[1]) : BASE_YEAR;
+    if (!years.includes(year)) continue;
+    const record = recordFrom_(value);
+    if (teamEditingOpen_(record) && equal_(record.editHash, hash)) {
+      if (actor) fail_('conflict', '같은 코드가 여러 팀에 연결되어 있습니다. 관리자에게 문의해 주세요.');
+      actor = { year, id: match[2] };
+    }
+  }
+  if (!actor) fail_('forbidden', '사용 중인 팀 편집 코드를 확인해 주세요.');
+  return actor;
+}
+
+function projectActivity_(year, values, id) {
+  const counts = {};
+  const comments = [];
+  const prefix = 'engagement:' + year + ':';
+  for (const [key, value] of Object.entries(values)) {
+    if (!key.startsWith(prefix)) continue;
+    const teamId = key.split(':')[2];
+    if (id && teamId !== id) continue;
+    const entry = JSON.parse(value);
+    const total = counts[teamId] || (counts[teamId] = { likes: 0, comments: 0 });
+    if (entry.liked) total.likes += 1;
+    if (entry.comment) {
+      total.comments += 1;
+      if (id) comments.push({ text: entry.comment, date: entry.date });
+    }
+  }
+  if (id) return { counts, comments: comments.sort((left, right) => right.date.localeCompare(left.date)) };
+  return { counts };
+}
+
+function saveActivity_(request, archive, properties, values) {
+  const actor = reactionActor_(archive.years, values, request.token);
+  const key = ['engagement', archive.year, request.id, actor.year, actor.id].join(':');
+  const entry = values[key] ? JSON.parse(values[key]) : {};
+  let already;
+  if (request.action === 'like') {
+    already = entry.liked === true;
+    entry.liked = true;
+  } else {
+    const comment = text_(request.comment, COMMENT_LIMIT, true);
+    already = entry.comment === comment;
+    if (entry.comment && !already) fail_('duplicate', '이 팀의 편집 코드로 이미 댓글을 남겼습니다.');
+    entry.comment = comment;
+    if (!already) entry.date = new Date().toISOString();
+  }
+  if (!already) saveEntries_(properties, values, { [key]: JSON.stringify(entry) });
+  return { already, activity: projectActivity_(archive.year, values, request.id) };
+}
+
 function saveProjects_(properties, values, archive, changes) {
   if (!Array.isArray(changes) || changes.length < 1 || changes.length > archive.teams.length) {
     fail_('invalid', '저장할 팀을 확인해 주세요.');
@@ -257,6 +323,9 @@ function updateProject_(record, request) {
   if (request.action === 'project') {
     record.project.title = text_(fields.title, 120, true);
     record.project.description = text_(fields.description, 2400);
+    if (Object.prototype.hasOwnProperty.call(fields, 'messageToJuniors')) {
+      record.project.messageToJuniors = text_(fields.messageToJuniors, JUNIOR_MESSAGE_LIMIT);
+    }
     const members = text_(fields.members, 1420);
     if (members && (members.split('\n').length > 20 || members.split('\n').some(name => !name || name.length > 70))) {
       fail_('invalid', '팀 구성원은 이름당 70자, 최대 20명까지 입력할 수 있습니다.');
