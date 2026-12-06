@@ -5,7 +5,7 @@ export function archiveHref(year, fragment = '') {
 }
 
 export function teamHref({ id, year }) {
-  return `team.html?${new URLSearchParams({ id, year, v: '2026-16' })}`
+  return `team.html?${new URLSearchParams({ id, year, v: '2026-17' })}`
 }
 
 export function adminHref(year) {

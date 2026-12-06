@@ -2,7 +2,7 @@ import { projectControls } from './editor.mjs?v=2026-16';
 import { coverSource, projectUrl } from './project-rules.mjs?v=2026-16';
 import { mergeProject } from './project-data.mjs?v=2026-16';
 import { connectArchive } from './archive-backend.mjs?v=2026-16';
-import { adminHref, archiveHref, BASE_YEAR, teamHref, yearOptions, yearTeams } from './archive-years.mjs?v=2026-16';
+import { adminHref, archiveHref, BASE_YEAR, teamHref, yearOptions, yearTeams } from './archive-years.mjs?v=2026-17';
 
 async function renderArchive() {
   'use strict';
@@ -53,9 +53,14 @@ async function renderArchive() {
     box.append(image);
     return box;
   }
-  function submissionStatus(team) {
+  function submissionStatus(team, resultUrl = projectUrl(team.projectUrl)) {
     const row = el('div', 'submission-status');
-    for (const [label, submitted] of [['GitHub 주소', team.githubSubmitted], ['PPT 링크', team.pptSubmitted]]) {
+    const statuses = [
+      ['GitHub 주소', team.githubSubmitted],
+      ['PPT 링크', team.pptSubmitted],
+      ['웹주소 링크', Boolean(resultUrl)],
+    ];
+    for (const [label, submitted] of statuses) {
       row.append(el('span', submitted ? 'submitted' : '', `${label} · ${submitted ? '제출' : '미제출'}`));
     }
     return row;
@@ -133,7 +138,7 @@ async function renderArchive() {
     } else {
       const disabled = el('span','result-button disabled','결과물 링크 등록 예정');disabled.setAttribute('aria-disabled','true');panel.append(disabled);
     }
-    panel.append(submissionStatus(team));
+    panel.append(submissionStatus(team, url));
     detail.append(info,panel);
     return [hero, detail];
   }
