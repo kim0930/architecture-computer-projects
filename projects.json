@@ -20,9 +20,7 @@
       "graphic": 0,
       "section": "front",
       "imageUrl": "",
-      "sample": true,
-      "editors": [],
-      "revision": 0
+      "sample": true
     },
     {
       "codeSubmission": "unknown",
@@ -36,9 +34,7 @@
       "graphic": 1,
       "section": "front",
       "imageUrl": "",
-      "sample": true,
-      "editors": [],
-      "revision": 0
+      "sample": true
     },
     {
       "codeSubmission": "unknown",
@@ -52,9 +48,7 @@
       "graphic": 2,
       "section": "front",
       "imageUrl": "",
-      "sample": true,
-      "editors": [],
-      "revision": 0
+      "sample": true
     },
     {
       "codeSubmission": "unknown",
@@ -68,9 +62,133 @@
       "graphic": 3,
       "section": "front",
       "imageUrl": "",
-      "sample": true,
-      "editors": [],
-      "revision": 0
+      "sample": true
+    },
+    {
+      "id": "team-09",
+      "number": 5,
+      "section": "front",
+      "title": "프로젝트 제목 등록 예정",
+      "description": "",
+      "members": [],
+      "projectUrl": "",
+      "imageUrl": "",
+      "graphic": 4,
+      "codeSubmission": "unknown",
+      "pptSubmission": "unknown",
+      "sample": false
+    },
+    {
+      "id": "team-10",
+      "number": 6,
+      "section": "front",
+      "title": "프로젝트 제목 등록 예정",
+      "description": "",
+      "members": [],
+      "projectUrl": "",
+      "imageUrl": "",
+      "graphic": 5,
+      "codeSubmission": "unknown",
+      "pptSubmission": "unknown",
+      "sample": false
+    },
+    {
+      "id": "team-11",
+      "number": 7,
+      "section": "front",
+      "title": "프로젝트 제목 등록 예정",
+      "description": "",
+      "members": [],
+      "projectUrl": "",
+      "imageUrl": "",
+      "graphic": 6,
+      "codeSubmission": "unknown",
+      "pptSubmission": "unknown",
+      "sample": false
+    },
+    {
+      "id": "team-12",
+      "number": 8,
+      "section": "front",
+      "title": "프로젝트 제목 등록 예정",
+      "description": "",
+      "members": [],
+      "projectUrl": "",
+      "imageUrl": "",
+      "graphic": 7,
+      "codeSubmission": "unknown",
+      "pptSubmission": "unknown",
+      "sample": false
+    },
+    {
+      "id": "team-13",
+      "number": 9,
+      "section": "front",
+      "title": "프로젝트 제목 등록 예정",
+      "description": "",
+      "members": [],
+      "projectUrl": "",
+      "imageUrl": "",
+      "graphic": 0,
+      "codeSubmission": "unknown",
+      "pptSubmission": "unknown",
+      "sample": false
+    },
+    {
+      "id": "team-14",
+      "number": 1,
+      "section": "back",
+      "title": "프로젝트 제목 등록 예정",
+      "description": "",
+      "members": [],
+      "projectUrl": "",
+      "imageUrl": "",
+      "graphic": 0,
+      "codeSubmission": "unknown",
+      "pptSubmission": "unknown",
+      "sample": false
+    },
+    {
+      "id": "team-15",
+      "number": 2,
+      "section": "back",
+      "title": "프로젝트 제목 등록 예정",
+      "description": "",
+      "members": [],
+      "projectUrl": "",
+      "imageUrl": "",
+      "graphic": 1,
+      "codeSubmission": "unknown",
+      "pptSubmission": "unknown",
+      "sample": false
+    },
+    {
+      "id": "team-16",
+      "number": 3,
+      "section": "back",
+      "title": "프로젝트 제목 등록 예정",
+      "description": "",
+      "members": [],
+      "projectUrl": "",
+      "imageUrl": "",
+      "graphic": 2,
+      "codeSubmission": "unknown",
+      "pptSubmission": "unknown",
+      "sample": false
+    },
+    {
+      "id": "team-17",
+      "number": 4,
+      "section": "back",
+      "title": "프로젝트 제목 등록 예정",
+      "description": "",
+      "members": [],
+      "projectUrl": "",
+      "imageUrl": "",
+      "graphic": 3,
+      "codeSubmission": "unknown",
+      "pptSubmission": "unknown",
+      "sample": false
     },
     {
       "codeSubmission": "unknown",
@@ -84,9 +202,7 @@
       "graphic": 4,
       "section": "back",
       "imageUrl": "",
-      "sample": true,
-      "editors": [],
-      "revision": 0
+      "sample": true
     },
     {
       "codeSubmission": "unknown",
@@ -100,9 +216,7 @@
       "graphic": 5,
       "section": "back",
       "imageUrl": "",
-      "sample": true,
-      "editors": [],
-      "revision": 0
+      "sample": true
     },
     {
       "codeSubmission": "unknown",
@@ -116,9 +230,7 @@
       "graphic": 6,
       "section": "back",
       "imageUrl": "",
-      "sample": true,
-      "editors": [],
-      "revision": 0
+      "sample": true
     },
     {
       "codeSubmission": "unknown",
@@ -132,9 +244,21 @@
       "graphic": 7,
       "section": "back",
       "imageUrl": "",
-      "sample": true,
-      "editors": [],
-      "revision": 0
+      "sample": true
+    },
+    {
+      "id": "team-18",
+      "number": 9,
+      "section": "back",
+      "title": "프로젝트 제목 등록 예정",
+      "description": "",
+      "members": [],
+      "projectUrl": "",
+      "imageUrl": "",
+      "graphic": 0,
+      "codeSubmission": "unknown",
+      "pptSubmission": "unknown",
+      "sample": false
     }
   ]
 }

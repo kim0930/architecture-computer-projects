@@ -21,7 +21,7 @@
 .project-form-panel summary:focus-visible,.project-action:focus-visible{outline:3px solid #527f26;outline-offset:3px}
 .project-form{display:grid;gap:14px;margin-top:12px;max-width:720px}
 .project-field{display:grid;gap:5px;font-size:14px;font-weight:700}
-.project-form input,.project-form textarea{width:100%;border:1px solid #aeb7a9;background:white;color:var(--ink);font:inherit;font-weight:400;padding:8px 10px;border-radius:0}
+.project-form input,.project-form textarea,.project-form select{width:100%;border:1px solid #aeb7a9;background:white;color:var(--ink);font:inherit;font-weight:400;padding:8px 10px;border-radius:0}
 .project-form textarea{resize:vertical}
 .form-help{color:var(--muted);font-size:13px}
 .project-action{display:inline-block;width:fit-content;border:1px solid var(--dark);background:var(--dark);color:white;padding:8px 13px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
@@ -29,8 +29,6 @@
 .project-action.secondary{background:#fafaf6;color:var(--dark)}
 .project-action.secondary:hover{background:#e8ebe3}
 .form-actions{display:flex;gap:8px;flex-wrap:wrap}
-.prepared-request{display:grid;gap:10px;padding:12px;background:#eceee7}
-.prepared-request[hidden],.request-status:empty{display:none}
 .request-status{color:var(--dark);font-size:14px;font-weight:700}
 
 .course-year{display:flex;align-items:baseline;gap:clamp(8px,1.5vw,18px);color:#406032;line-height:.95}
@@ -42,3 +40,7 @@
 .submission-status .submitted{background:#e0edcc}
 .card-body .submission-status{font-size:11px}
 .result-panel .submission-status{margin:16px 0 12px}
+
+.editing-session{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:12px}
+.project-action[hidden],.request-status:empty{display:none}
+.project-action:disabled{opacity:.6;cursor:wait}

@@ -4,47 +4,15 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-  issues:
-    types: [opened]
 
 permissions: {}
 
 concurrency:
-  group: ${{ (github.event_name != 'issues' || startsWith(github.event.issue.title, '[Archive] ')) && 'project-archive' || github.run_id }}
-  queue: max
+  group: project-archive
+  cancel-in-progress: false
 
 jobs:
-  apply:
-    if: github.event_name == 'issues' && startsWith(github.event.issue.title, '[Archive] ')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    outputs:
-      status: ${{ steps.request.outputs.status }}
-      message: ${{ steps.request.outputs.message }}
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          ref: main
-          persist-credentials: false
-      - name: Verify requester and save project data
-        id: request
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          node --input-type=module <<'JS'
-          import { appendFile } from 'node:fs/promises'
-          import { processIssue, readEvent } from './scripts/archive.mjs'
-          const { status, message } = await processIssue(await readEvent())
-          await appendFile(process.env.GITHUB_OUTPUT, `status=${status}\nmessage=${message}\n`)
-          JS
-
   build:
-    needs: apply
-    if: >-
-      !cancelled() && github.ref == 'refs/heads/main' &&
-      (github.event_name != 'issues' || contains(fromJSON('["updated","replay"]'), needs.apply.outputs.status))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -52,21 +20,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: main
           persist-credentials: false
-      - name: Verify project data and permissions
-        run: node --test scripts/archive.test.mjs
+      - name: Verify editing and submission fields
+        run: node --test scripts/*.test.mjs
       - name: Stage website
         run: |
           mkdir _site
-          cp index.html team.html styles.css app.js editor.mjs project-rules.mjs projects.json _site/
+          cp index.html team.html styles.css app.js editor.mjs project-rules.mjs projects.json project-data.mjs archive-backend.mjs backend-config.mjs _site/
       - uses: actions/upload-pages-artifact@v5.0.0
         with:
           path: _site
 
   deploy:
     needs: build
-    if: "!cancelled() && needs.build.result == 'success'"
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -78,37 +45,3 @@ jobs:
     steps:
       - uses: actions/deploy-pages@v5.0.1
         id: pages
-
-  report:
-    needs: [apply, deploy]
-    if: >-
-      !cancelled() && github.event_name == 'issues' &&
-      startsWith(github.event.issue.title, '[Archive] ')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      issues: write
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          ref: main
-          persist-credentials: false
-      - name: Report edit request result
-        env:
-          GH_TOKEN: ${{ github.token }}
-          APPLY_RESULT: ${{ needs.apply.result }}
-          REQUEST_STATUS: ${{ needs.apply.outputs.status }}
-          REQUEST_MESSAGE: ${{ needs.apply.outputs.message }}
-          DEPLOY_RESULT: ${{ needs.deploy.result }}
-        run: |
-          node --input-type=module <<'JS'
-          import { readEvent, reportIssue } from './scripts/archive.mjs'
-          const env = process.env
-          const saved = ['updated', 'replay'].includes(env.REQUEST_STATUS)
-          const completed = env.APPLY_RESULT === 'success' && (!saved || env.DEPLOY_RESULT === 'success')
-          const message = completed ? env.REQUEST_MESSAGE : saved
-            ? '변경을 저장했지만 웹사이트 배포에 실패했습니다. 관리자가 Actions 실행을 다시 시도할 수 있습니다.'
-            : '요청 처리 중 오류가 발생했습니다. 관리자가 Actions 실행을 다시 시도할 수 있습니다.'
-          await reportIssue(await readEvent(), message, completed)
-          JS

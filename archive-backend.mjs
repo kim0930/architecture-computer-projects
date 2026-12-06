@@ -1,0 +1,49 @@
+import { archiveEndpoint } from './backend-config.mjs'
+
+export async function connectArchive() {
+  if (!archiveEndpoint) return null
+
+  async function api(payload) {
+    const options = {
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15000),
+    }
+    if (payload) {
+      options.method = 'POST'
+      options.headers = { 'Content-Type': 'text/plain;charset=UTF-8' }
+      options.body = JSON.stringify(payload)
+    }
+    let response
+    let data
+    try {
+      response = await fetch(archiveEndpoint, options)
+      if (!response.ok) throw new Error('Request failed')
+      data = await response.json()
+    } catch {
+      throw Object.assign(new Error('저장 서비스에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.'), { code: 'unavailable' })
+    }
+    if (!data.ok) throw Object.assign(new Error(data.message), { code: data.code })
+    return data
+  }
+
+  return {
+    async readProjects() {
+      return new Map(Object.entries((await api()).projects))
+    },
+    async readProject(id) {
+      return (await api()).projects[id]
+    },
+    async getAccess(id, token) {
+      return (await api({ action: 'session', id, token })).access
+    },
+    async saveAccess(id, token, revision, enabled) {
+      return (await api({ action: 'access', id, token, revision, enabled })).access
+    },
+    async saveProject(team, token, action, fields) {
+      const { project } = await api({ action, id: team.id, token, revision: team.liveRevision ?? 0, fields })
+      return project
+    },
+  }
+}

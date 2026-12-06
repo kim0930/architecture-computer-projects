@@ -1,0 +1,158 @@
+const ARCHIVE_TEAMS = Array.from({ length: 18 }, (_, index) => 'team-' + String(index + 1).padStart(2, '0'));
+const ADMIN_CODE_PROPERTY = 'ARCHIVE_ADMIN_CODE';
+
+function setupArchive() {
+  const properties = PropertiesService.getScriptProperties();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(5000);
+  try {
+    if (!properties.getProperty(ADMIN_CODE_PROPERTY)) {
+      properties.setProperty(ADMIN_CODE_PROPERTY, (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''));
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function doGet() {
+  try {
+    const values = PropertiesService.getScriptProperties().getProperties();
+    const projects = {};
+    for (const id of ARCHIVE_TEAMS) {
+      const record = recordFrom_(values[id]);
+      if (record.projectRevision) projects[id] = publicProject_(record);
+    }
+    return json_({ ok: true, projects });
+  } catch (error) {
+    return errorResponse_(error);
+  }
+}
+
+function doPost(event) {
+  try {
+    const body = event && event.postData && event.postData.contents;
+    if (typeof body !== 'string' || body.length > 10000) fail_('invalid', '요청 내용을 확인해 주세요.');
+    let request;
+    try {
+      request = JSON.parse(body);
+    } catch {
+      fail_('invalid', '요청 내용을 읽을 수 없습니다.');
+    }
+    const properties = PropertiesService.getScriptProperties();
+    if (request && request.action === 'session') return json_({ ok: true, ...dispatch_(request, properties) });
+    const lock = LockService.getScriptLock();
+    lock.waitLock(5000);
+    try {
+      return json_({ ok: true, ...dispatch_(request, properties) });
+    } finally {
+      lock.releaseLock();
+    }
+  } catch (error) {
+    return errorResponse_(error);
+  }
+}
+
+function dispatch_(request, properties) {
+  if (!request || !ARCHIVE_TEAMS.includes(request.id)) fail_('invalid', '프로젝트가 올바르지 않습니다.');
+  const adminCode = properties.getProperty(ADMIN_CODE_PROPERTY);
+  if (!adminCode || typeof request.token !== 'string' || !equal_(adminCode, request.token)) {
+    fail_('forbidden', '관리자 키가 올바르지 않습니다.');
+  }
+  const record = recordFrom_(properties.getProperty(request.id));
+
+  if (request.action === 'session') return { access: accessState_(record) };
+  if (request.action === 'access') {
+    if (request.revision !== record.accessRevision) fail_('conflict', '권한이 변경되었습니다. 페이지를 새로고침해 주세요.');
+    if (typeof request.enabled !== 'boolean') fail_('invalid', '편집 권한 상태를 확인해 주세요.');
+    record.editingEnabled = request.enabled;
+    record.accessRevision += 1;
+    saveRecord_(properties, request.id, record);
+    return { access: accessState_(record) };
+  }
+
+  if (!['project', 'submission'].includes(request.action)) fail_('invalid', '지원하지 않는 요청입니다.');
+  if (request.revision !== record.projectRevision) fail_('conflict', '다른 변경이 먼저 저장되었습니다. 페이지를 새로고침해 주세요.');
+  const fields = request.fields;
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) fail_('invalid', '저장할 내용을 확인해 주세요.');
+  if (request.action === 'submission') {
+    if (!['unknown', 'none', 'github', 'folder'].includes(fields.codeSubmission) ||
+        !['unknown', 'none', 'submitted'].includes(fields.pptSubmission)) fail_('invalid', '제출 상태를 확인해 주세요.');
+    record.project.codeSubmission = fields.codeSubmission;
+    record.project.pptSubmission = fields.pptSubmission;
+  } else {
+    if (!record.editingEnabled) fail_('forbidden', '이 팀의 프로젝트 편집이 닫혀 있습니다.');
+    record.project.title = text_(fields.title, 120, true);
+    record.project.description = text_(fields.description, 2400);
+    const members = text_(fields.members, 1420);
+    if (members && (members.split('\n').length > 20 || members.split('\n').some(name => !name || name.length > 70))) {
+      fail_('invalid', '팀 구성원은 이름당 70자, 최대 20명까지 입력할 수 있습니다.');
+    }
+    record.project.members = members;
+    record.project.projectUrl = url_(fields.projectUrl);
+    record.project.imageUrl = url_(fields.imageUrl, true);
+    record.project.sample = false;
+  }
+  record.projectRevision += 1;
+  saveRecord_(properties, request.id, record);
+  return { project: publicProject_(record) };
+}
+
+function text_(value, limit, required) {
+  if (typeof value !== 'string' || value.length > limit || (required && !value.trim())) {
+    fail_('invalid', '입력 내용과 글자 수를 확인해 주세요.');
+  }
+  return value.trim();
+}
+
+function url_(value, image) {
+  const text = text_(value, 1200, false);
+  if (!text) return '';
+  const parts = /^(https?):\/\/([^/?#\s]+)(?:[/?#][^\s]*)?$/i.exec(text);
+  if (!parts || parts[2].includes('@') || text.includes('\\') || (image && parts[1].toLowerCase() !== 'https')) {
+    fail_('invalid', '프로젝트 링크 또는 대표 이미지 주소를 확인해 주세요.');
+  }
+  return text;
+}
+
+function equal_(a, b) {
+  if (a.length !== b.length) return false;
+  let difference = 0;
+  for (let index = 0; index < a.length; index += 1) difference |= a.charCodeAt(index) ^ b.charCodeAt(index);
+  return difference === 0;
+}
+
+function recordFrom_(value) {
+  return value ? JSON.parse(value) : { editingEnabled: false, accessRevision: 0, projectRevision: 0, project: {} };
+}
+
+function accessState_(record) {
+  return { enabled: record.editingEnabled === true, revision: record.accessRevision };
+}
+
+function publicProject_(record) {
+  return { ...record.project, revision: record.projectRevision };
+}
+
+function saveRecord_(properties, id, record) {
+  const value = JSON.stringify(record);
+  if (Utilities.newBlob(value, 'application/json').getBytes().length > 8500) {
+    fail_('invalid', '저장할 내용이 너무 깁니다. 프로젝트 소개나 구성원 목록을 줄여 주세요.');
+  }
+  properties.setProperty(id, value);
+}
+
+function fail_(code, message) {
+  const error = new Error(message);
+  error.archiveCode = code;
+  throw error;
+}
+
+function json_(data) {
+  return ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function errorResponse_(error) {
+  return error.archiveCode
+    ? json_({ ok: false, code: error.archiveCode, message: error.message })
+    : json_({ ok: false, code: 'unavailable', message: '저장 서비스가 응답하지 않습니다. 잠시 후 다시 시도해 주세요.' });
+}
