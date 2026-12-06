@@ -1,12 +1,12 @@
-import { projectControls } from './editor.mjs?v=2026-16';
-import { coverSource, projectUrl } from './project-rules.mjs?v=2026-16';
-import { mergeProject } from './project-data.mjs?v=2026-16';
-import { connectArchive } from './archive-backend.mjs?v=2026-16';
-import { adminHref, archiveHref, BASE_YEAR, teamHref, yearOptions, yearTeams } from './archive-years.mjs?v=2026-17';
+import { projectControls } from './editor.mjs?v=2026-18';
+import { coverSource, projectUrl } from './project-rules.mjs?v=2026-18';
+import { mergeProject } from './project-data.mjs?v=2026-18';
+import { connectArchive } from './archive-backend.mjs?v=2026-18';
+import { adminHref, archiveHref, BASE_YEAR, teamHref, yearOptions, yearTeams } from './archive-years.mjs?v=2026-18';
 
 async function renderArchive() {
   'use strict';
-  const response = await fetch('./projects.json?v=2026-16', { cache: 'no-cache' });
+  const response = await fetch('./projects.json?v=2026-18', { cache: 'no-cache' });
   if (!response.ok) throw new Error('Could not load projects.json');
   const { course, teams: baseline } = await response.json();
   const classNames = { front: '앞반', back: '뒷반' };
@@ -61,7 +61,10 @@ async function renderArchive() {
       ['웹주소 링크', Boolean(resultUrl)],
     ];
     for (const [label, submitted] of statuses) {
-      row.append(el('span', submitted ? 'submitted' : '', `${label} · ${submitted ? '제출' : '미제출'}`));
+      const badge = el('span', submitted ? 'submission-badge submitted' : 'submission-badge', label);
+      badge.setAttribute('role', 'img');
+      badge.setAttribute('aria-label', `${label} ${submitted ? '제출' : '미제출'}`);
+      row.append(badge);
     }
     return row;
   }

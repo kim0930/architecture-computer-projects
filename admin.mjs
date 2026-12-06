@@ -1,9 +1,9 @@
-import { connectArchive } from './archive-backend.mjs?v=2026-16'
-import { ADMIN_SESSION_KEY, keepEditToken, readEditToken, showTeamCode, revealTeamCode, projectInputs } from './editor.mjs?v=2026-16'
-import { GITHUB_URL_MAX, LIMITS, projectUrl } from './project-rules.mjs?v=2026-16'
-import { mergeProject, projectFields, submissionFields } from './project-data.mjs?v=2026-16'
-import { adminHref, archiveHref, BASE_YEAR, teamHref, yearOptions, yearTeams } from './archive-years.mjs?v=2026-16'
-import { updateTeamAccess } from './archive-team-codes.mjs?v=2026-16'
+import { connectArchive } from './archive-backend.mjs?v=2026-18'
+import { ADMIN_SESSION_KEY, keepEditToken, readEditToken, showTeamCode, revealTeamCode, projectInputs } from './editor.mjs?v=2026-18'
+import { GITHUB_URL_MAX, LIMITS, projectUrl } from './project-rules.mjs?v=2026-18'
+import { mergeProject, projectFields, submissionFields } from './project-data.mjs?v=2026-18'
+import { adminHref, archiveHref, BASE_YEAR, teamHref, yearOptions, yearTeams } from './archive-years.mjs?v=2026-18'
+import { updateTeamAccess } from './archive-team-codes.mjs?v=2026-18'
 
 const content = document.querySelector('#admin-content')
 const logout = document.querySelector('#admin-logout')
@@ -11,6 +11,7 @@ const groups = { front: '앞반', back: '뒷반' }
 const submissions = [
   { name: 'githubUrl', label: 'GitHub 저장소 주소', badge: 'GitHub', placeholder: 'https://github.com/…', maxLength: GITHUB_URL_MAX },
   { name: 'pptUrl', label: 'PPT 파일 링크', badge: 'PPT', placeholder: 'https://…', maxLength: LIMITS.url },
+  { name: 'projectUrl', label: '프로젝트 결과물 링크', badge: '결과물 링크', placeholder: 'https://…', maxLength: LIMITS.url },
 ]
 
 function el(tag, className, text) {
@@ -44,7 +45,8 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
   const addressCell = el('td', 'dashboard-submissions-cell')
   const links = submissions.map(field => {
     const group = el('div', 'dashboard-submission')
-    const status = el('span', 'dashboard-status')
+    const status = el('span', 'submission-badge', field.badge)
+    status.setAttribute('role', 'img')
     const input = el('input', 'dashboard-submission-address')
     input.type = 'url'
     input.placeholder = field.placeholder
@@ -109,8 +111,11 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
   responseCell.append(status, codePanel)
   responseRow.append(responseCell)
 
-  const linksChanged = () => links.some(link => link.saved !== link.input.value.trim())
-  const readLinks = () => Object.fromEntries(links.map(link => [link.name, link.input.value]))
+  const linkChanged = link => link.saved !== link.input.value.trim()
+  const linksChanged = () => links.some(linkChanged)
+  const readLinks = (changedOnly = false) => Object.fromEntries(
+    (changedOnly ? links.filter(linkChanged) : links).map(link => [link.name, link.input.value]),
+  )
   const projectChanged = () => cover.changed()
     || Object.keys(savedFields).some(name => form.elements[name].value !== savedFields[name])
   const dirty = () => linksChanged() || projectChanged()
@@ -123,10 +128,11 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
     saveStatus.classList.toggle('pending', linksChanged())
     toggle.classList.toggle('pending', dirty())
     toggle.textContent = dirty() ? '정보 편집 · 변경됨' : '정보 편집'
-    for (const { input, status, badge, saved } of links) {
+    for (const { name, input, status, label, saved } of links) {
       input.disabled = busy
-      status.textContent = `${badge} · ${saved ? '제출' : '미제출'}`
-      status.classList.toggle('active', !!saved)
+      const submitted = name === 'projectUrl' ? Boolean(projectUrl(saved)) : Boolean(saved)
+      status.setAttribute('aria-label', `${label} ${submitted ? '제출' : '미제출'}`)
+      status.classList.toggle('submitted', submitted)
     }
     const url = projectUrl(team.pptUrl)
     pptLink.hidden = !url
@@ -143,7 +149,7 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
   async function prepare() {
     const change = { id: team.id, revision: team.liveRevision }
     if (!projectChanged()) {
-      return { change: { ...change, action: 'submissions', fields: submissionFields(readLinks()) } }
+      return { change: { ...change, action: 'submissions', fields: submissionFields(readLinks(true)) } }
     }
     const fields = projectFields({ ...readFields(), ...readLinks() })
     const image = await cover.capture()
@@ -156,8 +162,8 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
     for (const link of links) link.saved = link.input.value = team[link.name] ?? ''
     teamTitle.textContent = team.title
     if (image) {
-      const { title, description, members, projectUrl } = team
-      for (const [name, value] of Object.entries({ title, description, members: members.join('\n'), projectUrl })) {
+      const { title, description, members } = team
+      for (const [name, value] of Object.entries({ title, description, members: members.join('\n') })) {
         form.elements[name].value = value
       }
       cover.saved(team, image.pending)
@@ -204,7 +210,7 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
       responseRow.hidden = false
       status.textContent = '제출 링크를 저장하는 중…'
       try {
-        const fields = submissionFields(readLinks())
+        const fields = submissionFields(readLinks(true))
         const { githubUrl, pptUrl, ...project } = await backend.saveProject(team, token, 'submissions', fields)
         apply({ project, githubUrl, pptUrl })
         status.textContent = '제출 링크를 저장했습니다.'
@@ -461,7 +467,7 @@ function loginForm(login, message = '') {
 }
 
 async function start() {
-  const [backend, response] = await Promise.all([connectArchive(), fetch('projects.json?v=2026-16', { cache: 'no-cache' })])
+  const [backend, response] = await Promise.all([connectArchive(), fetch('projects.json?v=2026-18', { cache: 'no-cache' })])
   if (!backend || !response.ok) throw new Error('관리자 화면을 불러올 수 없습니다. 새로고침해 주세요.')
   const { teams: baseline } = await response.json()
   const login = async token => {

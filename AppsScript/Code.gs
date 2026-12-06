@@ -199,6 +199,9 @@ function dispatch_(request, properties) {
   const project = request.action === 'project'
     ? publicProject_(record, key, values)
     : { ...submissionStatus_(record), revision: record.projectRevision };
+  if (request.action === 'submissions' && Object.prototype.hasOwnProperty.call(request.fields, 'projectUrl')) {
+    project.projectUrl = record.project.projectUrl;
+  }
   return { project, ...submissionLinks_(record) };
 }
 
@@ -238,10 +241,16 @@ function updateProject_(record, request) {
   if (!fields || typeof fields !== 'object' || Array.isArray(fields)) fail_('invalid', '저장할 내용을 확인해 주세요.');
   const hasGitHub = Object.prototype.hasOwnProperty.call(fields, 'githubUrl');
   const hasPpt = Object.prototype.hasOwnProperty.call(fields, 'pptUrl');
-  if (request.action === 'submissions' && !hasGitHub && !hasPpt) fail_('invalid', '제출할 링크를 확인해 주세요.');
+  const hasResult = Object.prototype.hasOwnProperty.call(fields, 'projectUrl');
+  if (request.action === 'submissions' && !hasGitHub && !hasPpt && !hasResult) {
+    fail_('invalid', '제출할 링크를 확인해 주세요.');
+  }
   if (request.action === 'githubSubmission' || hasGitHub) record.githubUrl = githubUrl_(fields.githubUrl);
   if (request.action !== 'githubSubmission' && hasPpt) {
     record.pptUrl = url_(fields.pptUrl, false, 'PPT 파일 링크에 유효한 HTTP 또는 HTTPS 주소를 입력해 주세요.');
+  }
+  if (request.action === 'project' || (request.action === 'submissions' && hasResult)) {
+    record.project.projectUrl = url_(fields.projectUrl, false, '결과물 링크에 유효한 HTTP 또는 HTTPS 주소를 입력해 주세요.');
   }
 
   let coverChange = null;
@@ -253,7 +262,6 @@ function updateProject_(record, request) {
       fail_('invalid', '팀 구성원은 이름당 70자, 최대 20명까지 입력할 수 있습니다.');
     }
     record.project.members = members;
-    record.project.projectUrl = url_(fields.projectUrl);
     if (Object.prototype.hasOwnProperty.call(fields, 'coverImage')) {
       coverChange = coverImage_(fields.coverImage);
       record.project.imageUrl = '';

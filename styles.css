@@ -94,11 +94,9 @@ h2{font-size:clamp(28px,3vw,39px);font-weight:800;letter-spacing:-.065em;line-he
 .request-status{color:var(--dark);font-size:14px;font-weight:700}
 
 .submission-status{display:flex;flex-wrap:wrap;gap:6px;font-size:12px;font-weight:700}
-.submission-status span{padding:3px 7px;background:var(--wash);color:#3d3d3d}
-.submission-status .submitted{background:var(--dark);color:#fff}
+.submission-badge{display:inline-block;padding:3px 7px;border:1px solid #767676;background:#e2e2e2;color:#252525;font-weight:700;white-space:nowrap}
+.submission-badge.submitted{background:#222;color:#fff}
 .result-panel .submission-status{margin:16px 0 12px}
-.result-panel .submission-status span{background:#2e2e2e;color:#f1f1f1}
-.result-panel .submission-status .submitted{background:#fff;color:var(--dark)}
 
 .editing-session{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:12px}
 .project-action[hidden],.request-status:empty{display:none}

@@ -59,3 +59,11 @@ test('PPT submissions accept a direct file URL or a sharing URL, and a blank cle
     assert.throws(() => submissionFields({ ...input, pptUrl }), /PPT 파일 링크/)
   }
 })
+
+test('the submission-only save validates a standalone result link and omits other links', () => {
+  assert.deepEqual(submissionFields({ projectUrl: ' https://example.com/result ' }), {
+    projectUrl: 'https://example.com/result',
+  })
+  assert.deepEqual(submissionFields({ projectUrl: ' ' }), { projectUrl: '' })
+  assert.throws(() => submissionFields({ projectUrl: 'file:///result.html' }), /결과물 링크/)
+})

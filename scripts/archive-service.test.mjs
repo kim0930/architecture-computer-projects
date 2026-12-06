@@ -417,3 +417,34 @@ test('admin can save and clear only the PPT link, including in a selected yearâ€
   assert.equal(cleared.projects[1].project.title, undefined)
   assert.deepEqual(site.get().projects, {})
 })
+
+test('administrators can save and clear a result URL alongside the private links without changing project details', () => {
+  const site = fixture()
+  const pptUrl = 'https://example.com/slides.pptx'
+  const projectUrl = 'https://example.org/revised-result/'
+  site.post({ action: 'access', revision: 0, enabled: true, code: teamCode })
+  site.post({ action: 'project', revision: 0, fields: { ...teamFields, githubUrl, pptUrl } })
+
+  const request = { action: 'submissions', revision: 1, fields: { projectUrl } }
+  assert.equal(site.post(request, teamCode).code, 'forbidden')
+  assert.equal(site.post({ ...request, fields: { githubUrl: '', projectUrl: 'javascript:alert(1)' } }).code, 'invalid')
+  const saved = site.post(request)
+  assert.equal(saved.project.projectUrl, projectUrl)
+  assert.equal(saved.githubUrl, githubUrl)
+  assert.equal(saved.pptUrl, pptUrl)
+  assert.equal(site.get().projects[id].title, teamFields.title)
+  assert.equal(site.get().projects[id].description, teamFields.description)
+  assert.equal(site.get().projects[id].projectUrl, projectUrl)
+
+  const changes = [
+    { id, action: 'submissions', revision: 2, fields: { projectUrl: '' } },
+    { id: 'team-02', action: 'submissions', revision: 0, fields: { projectUrl } },
+  ]
+  const bulk = site.post({ action: 'projectBatch', changes })
+  assert.equal(bulk.projects[0].project.projectUrl, '')
+  assert.equal(bulk.projects[1].project.projectUrl, projectUrl)
+  assert.equal(bulk.projects[1].project.title, undefined)
+  assert.equal(bulk.projects[1].project.sample, undefined)
+  assert.equal(site.get().projects[id].title, teamFields.title)
+  assert.equal(site.get().projects[id].projectUrl, '')
+})

@@ -5,11 +5,11 @@ export function archiveHref(year, fragment = '') {
 }
 
 export function teamHref({ id, year }) {
-  return `team.html?${new URLSearchParams({ id, year, v: '2026-17' })}`
+  return `team.html?${new URLSearchParams({ id, year, v: '2026-18' })}`
 }
 
 export function adminHref(year) {
-  return `admin.html?${new URLSearchParams({ year, v: '2026-16' })}`
+  return `admin.html?${new URLSearchParams({ year, v: '2026-18' })}`
 }
 
 export function yearOptions(select, years, current) {
