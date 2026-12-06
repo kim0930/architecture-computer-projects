@@ -322,3 +322,49 @@ test('the existing storage limit is checked before a save can exceed the propert
   assert.equal(response.code, 'capacity')
   assert.equal(site.store.has(id), false)
 })
+
+test('administrators can register a verified legacy code while keeping its existing access', () => {
+  const site = fixture()
+  const codeBox = 'v1:' + '1'.repeat(24) + ':' + '2'.repeat(80)
+  site.post({ action: 'access', revision: 0, enabled: true, code: teamCode })
+  const read = { action: 'editCode', revision: 1 }
+  const register = { action: 'registerEditCode', revision: 1, code: teamCode, codeBox }
+  assert.equal(site.post(read).codeBox, '')
+  assert.equal(site.post(read, teamCode).code, 'forbidden')
+  assert.equal(site.post(register, teamCode).code, 'forbidden')
+  assert.equal(site.post({ ...register, code: newCode }).code, 'invalid')
+  assert.equal(site.post({ ...register, codeBox: teamCode }).code, 'invalid')
+  assert.equal(site.post(register).ok, true)
+  assert.equal(site.post(read).codeBox, codeBox)
+  assert.equal(site.post({ action: 'session' }, teamCode).role, 'editor')
+  assert.ok(!site.store.get(id).includes(teamCode))
+  assert.ok(!JSON.stringify(site.post({ action: 'dashboard' })).includes(codeBox))
+  assert.ok(!JSON.stringify(site.get()).includes(codeBox))
+})
+
+test('code lookup remains private, year-specific, and tied to the current access revision', () => {
+  const site = fixture()
+  const first = 'v1:' + '1'.repeat(24) + ':' + '2'.repeat(80)
+  const second = 'v1:' + '3'.repeat(24) + ':' + '4'.repeat(80)
+  const issue = { action: 'access', revision: 0, enabled: true, code: teamCode, codeBox: first }
+
+  assert.equal(site.post({ ...issue, codeBox: 'bad' }).code, 'invalid')
+  assert.equal(site.store.has(id), false)
+  assert.equal(site.post(issue).access.revision, 1)
+  site.post({ action: 'createYear', year: 2027, front: 1, back: 0 })
+  assert.equal(site.post({ ...issue, year: 2027, code: newCode, codeBox: second }).access.revision, 1)
+  const read = { action: 'editCode', revision: 1 }
+  assert.equal(site.post(read, invalidKey).code, 'forbidden')
+  assert.equal(site.post({ ...read, year: 2027 }, newCode).code, 'forbidden')
+  assert.equal(site.post(read).codeBox, first)
+  assert.equal(site.post({ ...read, year: 2027 }).codeBox, second)
+
+  assert.equal(site.post({ ...issue, revision: 1, code: newCode, codeBox: second }).access.revision, 2)
+  assert.equal(site.post(read).code, 'conflict')
+  assert.equal(site.post({ ...read, revision: 2 }).codeBox, second)
+  assert.equal(site.post({ action: 'session' }, teamCode).code, 'forbidden')
+  assert.equal(site.post({ action: 'access', revision: 2, enabled: false }).access.revision, 3)
+  assert.equal(site.post({ ...read, revision: 3 }).code, 'invalid')
+  assert.ok(!site.store.get(id).includes(second))
+  assert.equal(site.post({ ...read, year: 2027 }).codeBox, second)
+})

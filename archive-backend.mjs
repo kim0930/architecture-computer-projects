@@ -46,8 +46,14 @@ export async function connectArchive() {
       const { role, access, githubUrl } = await api({ action: 'session', id, year, token })
       return { role, access, githubUrl }
     },
-    async saveAccess({ id, year }, token, revision, enabled, code) {
-      return (await api({ action: 'access', id, year, token, revision, enabled, code })).access
+    async saveAccess({ id, year }, token, revision, enabled, code, codeBox) {
+      return (await api({ action: 'access', id, year, token, revision, enabled, code, codeBox })).access
+    },
+    async readEditCode({ id, year }, token, revision) {
+      return (await api({ action: 'editCode', id, year, token, revision })).codeBox
+    },
+    async registerEditCode({ id, year }, token, revision, code, codeBox) {
+      await api({ action: 'registerEditCode', id, year, token, revision, code, codeBox })
     },
     async saveProjects(year, token, changes) {
       return (await api({ action: 'projectBatch', year, token, changes })).projects

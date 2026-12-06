@@ -1,7 +1,8 @@
-import { GITHUB_URL_MAX, LIMITS, coverSource } from './project-rules.mjs?v=2026-14'
-import { mergeProject, projectFields } from './project-data.mjs?v=2026-14'
-import { compressCover } from './cover-image.mjs?v=2026-14'
-import { adminHref, BASE_YEAR } from './archive-years.mjs?v=2026-14'
+import { GITHUB_URL_MAX, LIMITS, coverSource } from './project-rules.mjs?v=2026-15'
+import { mergeProject, projectFields } from './project-data.mjs?v=2026-15'
+import { compressCover } from './cover-image.mjs?v=2026-15'
+import { adminHref, BASE_YEAR } from './archive-years.mjs?v=2026-15'
+import { openTeamCode, sealTeamCode, TEAM_CODE_FORMAT, updateTeamAccess } from './archive-team-codes.mjs?v=2026-15'
 
 export const ADMIN_SESSION_KEY = 'architectureArchive:admin'
 
@@ -171,10 +172,6 @@ function projectForm(el, team, save) {
   return details
 }
 
-export function newTeamCode() {
-  return Array.from(crypto.getRandomValues(new Uint8Array(24)), byte => byte.toString(16).padStart(2, '0')).join('')
-}
-
 export function showTeamCode(el, panel, code, status) {
   const label = el('label', 'project-field', '팀 편집 코드')
   const value = el('input')
@@ -193,7 +190,76 @@ export function showTeamCode(el, panel, code, status) {
       status.textContent = '선택된 편집 코드를 복사해 주세요.'
     }
   })
-  panel.append(el('p', 'form-help', '이 팀의 팀원에게만 코드를 전달하세요.'), label, copy)
+  const hide = el('button', 'project-action secondary', '코드 숨기기')
+  hide.type = 'button'
+  hide.addEventListener('click', () => {
+    const active = document.querySelector(`[data-view-code][aria-controls="${panel.id}"]`)
+    panel.replaceChildren()
+    status.textContent = '편집 코드를 숨겼습니다.'
+    active?.focus({ preventScroll: true })
+  })
+  const actions = el('div', 'form-actions')
+  actions.append(copy, hide)
+  panel.replaceChildren(el('p', 'form-help', '이 팀의 팀원에게만 코드를 전달하세요.'), label, actions)
+}
+
+function showCodeRegistration(el, panel, status, backend, team, token, revision) {
+  const label = el('label', 'project-field', '기존 편집 코드')
+  const input = el('input')
+  input.type = 'password'
+  input.maxLength = 48
+  input.autocomplete = 'off'
+  label.append(input)
+  const save = el('button', 'project-action secondary', '기존 코드 등록')
+  save.type = 'button'
+  panel.append(label, save)
+
+  input.addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      save.click()
+    }
+  })
+  save.addEventListener('click', async () => {
+    const code = input.value.trim().toLowerCase()
+    if (!TEAM_CODE_FORMAT.test(code)) {
+      status.textContent = '현재 사용 중인 팀 편집 코드 48자를 입력해 주세요.'
+      input.focus()
+      return
+    }
+    save.disabled = input.disabled = true
+    status.textContent = '기존 편집 코드를 등록하는 중…'
+    const current = () => panel.isConnected && panel.contains(input)
+    try {
+      const box = await sealTeamCode(team, token, revision, code)
+      if (!current()) return
+      await backend.registerEditCode(team, token, revision, code, box)
+      if (!current()) return
+      status.textContent = '기존 편집 코드를 등록했습니다.'
+      showTeamCode(el, panel, code, status)
+    } catch (error) {
+      if (current()) status.textContent = messageFor(error)
+    } finally {
+      save.disabled = input.disabled = false
+    }
+  })
+}
+
+export async function revealTeamCode(el, panel, status, backend, team, token, revision) {
+  panel.replaceChildren()
+  status.textContent = '편집 코드를 불러오는 중…'
+  const box = await backend.readEditCode(team, token, revision)
+  if (box) {
+    try {
+      const code = await openTeamCode(team, token, revision, box)
+      showTeamCode(el, panel, code, status)
+      return '현재 발급된 편집 코드입니다.'
+    } catch {
+      // The original code can be re-registered after the administrator key changes.
+    }
+  }
+  showCodeRegistration(el, panel, status, backend, team, token, revision)
+  return '기존 코드 원문을 입력해 등록하거나, 코드를 찾을 수 없으면 재발급해 주세요.'
 }
 
 function accessForm(el, team, token, initial, backend) {
@@ -205,22 +271,27 @@ function accessForm(el, team, token, initial, backend) {
   const actions = el('div', 'form-actions')
   const open = submitButton(el, '편집 열기')
   const close = submitButton(el, '편집 닫기', true)
-  actions.append(open, close)
+  const view = submitButton(el, '편집 코드 보기', true)
+  view.dataset.viewCode = ''
+  actions.append(view, open, close)
   const codePanel = el('div', 'team-code-panel')
+  codePanel.id = 'team-edit-code'
+  view.setAttribute('aria-controls', codePanel.id)
   form.append(actions, codePanel)
   let active = initial
   function update() {
     state.textContent = active.enabled ? '편집 열림' : '편집 닫힘'
     state.classList.toggle('is-open', active.enabled)
     open.textContent = active.enabled ? '새 편집 코드 발급' : '편집 열기'
-    close.hidden = !active.enabled
+    view.hidden = close.hidden = !active.enabled
   }
   update()
   const status = feedback(el, form)
   handleSave(form, status, async (_data, button) => {
+    if (button === view) return revealTeamCode(el, codePanel, status, backend, team, token, active.revision)
     const enabled = button !== close
-    const code = enabled ? newTeamCode() : ''
-    active = await backend.saveAccess(team, token, active.revision, enabled, code)
+    const { access, code } = await updateTeamAccess(backend, team, token, active.revision, enabled)
+    active = access
     update()
     codePanel.replaceChildren()
     if (enabled) showTeamCode(el, codePanel, code, status)

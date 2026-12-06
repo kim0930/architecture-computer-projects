@@ -1,8 +1,9 @@
-import { connectArchive } from './archive-backend.mjs?v=2026-14'
-import { ADMIN_SESSION_KEY, keepEditToken, newTeamCode, readEditToken, showTeamCode, projectInputs } from './editor.mjs?v=2026-14'
-import { GITHUB_URL_MAX } from './project-rules.mjs?v=2026-14'
-import { githubSubmission, mergeProject, projectFields } from './project-data.mjs?v=2026-14'
-import { adminHref, archiveHref, BASE_YEAR, teamHref, yearOptions, yearTeams } from './archive-years.mjs?v=2026-14'
+import { connectArchive } from './archive-backend.mjs?v=2026-15'
+import { ADMIN_SESSION_KEY, keepEditToken, readEditToken, showTeamCode, revealTeamCode, projectInputs } from './editor.mjs?v=2026-15'
+import { GITHUB_URL_MAX } from './project-rules.mjs?v=2026-15'
+import { githubSubmission, mergeProject, projectFields } from './project-data.mjs?v=2026-15'
+import { adminHref, archiveHref, BASE_YEAR, teamHref, yearOptions, yearTeams } from './archive-years.mjs?v=2026-15'
+import { updateTeamAccess } from './archive-team-codes.mjs?v=2026-15'
 
 const content = document.querySelector('#admin-content')
 const logout = document.querySelector('#admin-logout')
@@ -55,9 +56,13 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
   const buttons = el('div', 'dashboard-actions')
   const open = el('button', 'project-action')
   const close = el('button', 'project-action secondary', '닫기')
-  open.type = close.type = 'button'
+  const view = el('button', 'project-action secondary', '코드 보기')
+  open.type = close.type = view.type = 'button'
   close.setAttribute('aria-label', `${label} 편집 닫기`)
-  buttons.append(open, close)
+  view.setAttribute('aria-label', `${label} 편집 코드 보기`)
+  view.dataset.viewCode = ''
+  view.setAttribute('aria-controls', `code-${team.id}`)
+  buttons.append(view, open, close)
   controls.append(buttons)
   row.append(heading, accessCell, addressCell, saveCell, controls)
 
@@ -86,6 +91,7 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
   const status = el('p', 'request-status')
   status.setAttribute('role', 'status')
   const codePanel = el('div', 'team-code-panel')
+  codePanel.id = `code-${team.id}`
   responseCell.append(status, codePanel)
   responseRow.append(responseCell)
 
@@ -95,7 +101,7 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
   const dirty = () => addressChanged() || projectChanged()
 
   function updateControls(busy) {
-    address.disabled = open.disabled = close.disabled = toggle.disabled = busy
+    address.disabled = open.disabled = close.disabled = view.disabled = toggle.disabled = busy
     form.inert = busy
     saveStatus.disabled = busy || !addressChanged()
     saveTeam.disabled = busy || !dirty()
@@ -141,7 +147,7 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
     accessCell.firstChild.classList.toggle('active', team.access.enabled)
     open.textContent = team.access.enabled ? '재발급' : '열기'
     open.setAttribute('aria-label', `${label} ${team.access.enabled ? '편집 코드 재발급' : '편집 열기'}`)
-    close.hidden = !team.access.enabled
+    view.hidden = close.hidden = !team.access.enabled
   }
 
   async function saveAccess(enabled) {
@@ -149,9 +155,9 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
       responseRow.hidden = false
       status.textContent = '편집 권한을 저장하는 중…'
       try {
-        const code = enabled ? newTeamCode() : ''
         const replaced = team.access.enabled
-        team.access = await backend.saveAccess(team, token, team.access.revision, enabled, code)
+        const { access, code } = await updateTeamAccess(backend, team, token, team.access.revision, enabled)
+        team.access = access
         codePanel.replaceChildren()
         updateAccess()
         if (enabled) {
@@ -191,6 +197,16 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
   updateAccess()
   open.addEventListener('click', () => void saveAccess(true))
   close.addEventListener('click', () => void saveAccess(false))
+  view.addEventListener('click', () => {
+    void runUpdate(async () => {
+      responseRow.hidden = false
+      try {
+        status.textContent = await revealTeamCode(el, codePanel, status, backend, team, token, team.access.revision)
+      } catch (error) {
+        status.textContent = error.message
+      }
+    })
+  })
   toggle.addEventListener('click', () => {
     setExpanded(!expanded())
     onChange()
@@ -422,7 +438,7 @@ function loginForm(login, message = '') {
 }
 
 async function start() {
-  const [backend, response] = await Promise.all([connectArchive(), fetch('projects.json?v=2026-14', { cache: 'no-cache' })])
+  const [backend, response] = await Promise.all([connectArchive(), fetch('projects.json?v=2026-15', { cache: 'no-cache' })])
   if (!backend || !response.ok) throw new Error('관리자 화면을 불러올 수 없습니다. 새로고침해 주세요.')
   const { teams: baseline } = await response.json()
   const login = async token => {

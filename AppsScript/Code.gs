@@ -56,7 +56,7 @@ function doPost(event) {
       fail_('invalid', '요청 내용을 확인해 주세요.');
     }
     const properties = PropertiesService.getScriptProperties();
-    if (request && ['session', 'dashboard'].includes(request.action)) {
+    if (request && ['session', 'dashboard', 'editCode'].includes(request.action)) {
       return json_({ ok: true, ...dispatch_(request, properties) });
     }
     const lock = LockService.getScriptLock();
@@ -139,7 +139,7 @@ function dispatch_(request, properties) {
   const values = properties.getProperties();
   const adminCode = values[ADMIN_CODE_PROPERTY];
   const admin = !!adminCode && equal_(adminCode, request.token);
-  if (['dashboard', 'createYear', 'projectBatch'].includes(request.action) && !admin) {
+  if (['dashboard', 'createYear', 'projectBatch', 'access', 'editCode', 'registerEditCode'].includes(request.action) && !admin) {
     fail_('forbidden', '관리자 키가 올바르지 않습니다.');
   }
   if (request.action === 'createYear') return createYear_(request, properties, values);
@@ -160,15 +160,32 @@ function dispatch_(request, properties) {
     if (admin) session.access = accessState_(record);
     return session;
   }
+  if (['access', 'editCode', 'registerEditCode'].includes(request.action) && request.revision !== record.accessRevision) {
+    fail_('conflict', '권한이 변경되었습니다. 페이지를 새로고침해 주세요.');
+  }
+
+  if (request.action === 'editCode' || request.action === 'registerEditCode') {
+    if (!teamEditingOpen_(record)) fail_('invalid', '팀 편집 권한을 먼저 열어 주세요.');
+    if (request.action === 'editCode') return { codeBox: record.editCodeBox || '' };
+
+    if (typeof request.code !== 'string' || !/^[a-f0-9]{48}$/.test(request.code)
+      || !equal_(record.editHash, hash_(request.code))) {
+      fail_('invalid', '현재 발급된 편집 코드와 일치하는지 확인해 주세요.');
+    }
+    record.editCodeBox = editCodeBox_(request.codeBox);
+    saveEntries_(properties, values, recordEntries_(key, record, null));
+    return {};
+  }
+
   if (request.action === 'access') {
-    if (!admin) fail_('forbidden', '관리자만 팀 편집 권한을 변경할 수 있습니다.');
-    if (request.revision !== record.accessRevision) fail_('conflict', '권한이 변경되었습니다. 페이지를 새로고침해 주세요.');
     if (typeof request.enabled !== 'boolean') fail_('invalid', '편집 권한 상태를 확인해 주세요.');
     if (request.enabled && (typeof request.code !== 'string' || !/^[a-f0-9]{48}$/.test(request.code))) {
       fail_('invalid', '최신 페이지에서 새 팀 편집 코드를 발급해 주세요.');
     }
     record.editingEnabled = request.enabled;
     record.editHash = request.enabled ? hash_(request.code) : '';
+    if (request.enabled && request.codeBox !== undefined) record.editCodeBox = editCodeBox_(request.codeBox);
+    else delete record.editCodeBox;
     record.accessRevision += 1;
     saveEntries_(properties, values, recordEntries_(key, record, null));
     return { access: accessState_(record) };
@@ -282,6 +299,13 @@ function coverImage_(value) {
   return value;
 }
 
+function editCodeBox_(value) {
+  if (typeof value !== 'string' || !/^v1:[a-f0-9]{24}:[a-f0-9]{80}$/.test(value)) {
+    fail_('invalid', '편집 코드를 등록하지 못했습니다. 페이지를 새로고침한 뒤 다시 시도해 주세요.');
+  }
+  return value;
+}
+
 function equal_(a, b) {
   if (a.length !== b.length) return false;
   let difference = 0;
@@ -345,7 +369,7 @@ function recordEntries_(id, record, coverChange) {
     }
   }
   const value = JSON.stringify(record);
-  if (Utilities.newBlob(value, 'application/json').getBytes().length > 8500) {
+  if (Utilities.newBlob(value, 'application/json').getBytes().length > 8800) {
     fail_('invalid', '저장할 내용이 너무 깁니다. 프로젝트 소개나 구성원 목록을 줄여 주세요.');
   }
   entries[id] = value;
