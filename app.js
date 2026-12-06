@@ -1,5 +1,5 @@
 import { projectControls } from './editor.mjs';
-import { projectUrl } from './project-rules.mjs';
+import { CODE_SUBMISSION, PPT_SUBMISSION, projectUrl } from './project-rules.mjs';
 
 async function renderArchive() {
   'use strict';
@@ -51,6 +51,16 @@ async function renderArchive() {
     box.append(image);
     return box;
   }
+  function submissionStatus(team) {
+    const row = el('div', 'submission-status');
+    const code = CODE_SUBMISSION[team.codeSubmission] || CODE_SUBMISSION.unknown;
+    const ppt = PPT_SUBMISSION[team.pptSubmission] || PPT_SUBMISSION.unknown;
+    row.append(
+      el('span', ['github', 'folder'].includes(team.codeSubmission) ? 'submitted' : '', `코드 · ${code}`),
+      el('span', team.pptSubmission === 'submitted' ? 'submitted' : '', `PPT · ${ppt}`),
+    );
+    return row;
+  }
   document.querySelectorAll('[data-course]').forEach(node => {
     const value = course[node.dataset.course];
     if (typeof value === 'string' && value) node.textContent = value;
@@ -76,7 +86,7 @@ async function renderArchive() {
       const bottom = el('div','card-bottom');
       bottom.append(el('span','',team.sample ? '예시 프로젝트 · 팀 소개' : '팀 소개 보기'),el('span','card-arrow','↗'));
       bottom.lastChild.setAttribute('aria-hidden','true');
-      body.append(heading,bottom);
+      body.append(heading,submissionStatus(team),bottom);
       card.append(top,graphic(team),body);
       return card;
   }
@@ -121,6 +131,7 @@ async function renderArchive() {
     } else {
       const disabled = el('span','result-button disabled','결과물 링크 등록 예정');disabled.setAttribute('aria-disabled','true');panel.append(disabled);
     }
+    panel.append(submissionStatus(team));
     detail.append(info,panel);content.append(hero,detail,projectControls(el, team, course));
     const nav = el('nav','team-navigation');nav.setAttribute('aria-label','이전 및 다음 팀');
     const classmates = teams.filter(item => item.section === team.section);
