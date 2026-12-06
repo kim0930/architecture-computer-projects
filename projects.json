@@ -113,19 +113,6 @@
       "githubSubmitted": false
     },
     {
-      "id": "team-13",
-      "number": 9,
-      "section": "front",
-      "title": "프로젝트 제목 등록 예정",
-      "description": "",
-      "members": [],
-      "projectUrl": "",
-      "imageUrl": "",
-      "graphic": 0,
-      "sample": false,
-      "githubSubmitted": false
-    },
-    {
       "id": "team-14",
       "number": 1,
       "section": "back",
@@ -232,6 +219,19 @@
     {
       "id": "team-18",
       "number": 9,
+      "section": "back",
+      "title": "프로젝트 제목 등록 예정",
+      "description": "",
+      "members": [],
+      "projectUrl": "",
+      "imageUrl": "",
+      "graphic": 0,
+      "sample": false,
+      "githubSubmitted": false
+    },
+    {
+      "id": "team-13",
+      "number": 10,
       "section": "back",
       "title": "프로젝트 제목 등록 예정",
       "description": "",

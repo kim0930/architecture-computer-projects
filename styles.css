@@ -294,7 +294,6 @@ h2{font-size:clamp(28px,3vw,39px);font-weight:800;letter-spacing:-.065em;line-he
 .team-label {font: 700 12px var(--mono); color: var(--ink)}
 .card-sample {color: var(--muted); font-size: 11px}
 .project-card .card-graphic {aspect-ratio: 2.15}
-.project-card .card-graphic img {filter: grayscale(1)}
 .card-body {
   display: flex;
   flex: 1;

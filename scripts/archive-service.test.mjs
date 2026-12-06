@@ -168,13 +168,15 @@ test('invalid links leave the selected project unchanged', () => {
   assert.deepEqual(site.get(), { ok: true, projects: {} })
 })
 
-test('both class sections have project numbers 1 through 9 and unique supported IDs', async () => {
+test('the front section has 8 teams, the back section has 10, and all IDs remain supported', async () => {
   const { teams } = JSON.parse(await readFile(new URL('../projects.json', import.meta.url), 'utf8'))
   const site = fixture()
   assert.equal(new Set(teams.map(team => team.id)).size, 18)
-  for (const section of ['front', 'back']) {
-    assert.deepEqual(teams.filter(team => team.section === section).map(team => team.number), [1, 2, 3, 4, 5, 6, 7, 8, 9])
+  for (const [section, count] of [['front', 8], ['back', 10]]) {
+    const expected = Array.from({ length: count }, (_, index) => index + 1)
+    assert.deepEqual(teams.filter(team => team.section === section).map(team => team.number), expected)
   }
+  assert.equal(teams.find(team => team.section === 'back' && team.number === 10).id, 'team-13')
   for (const team of teams) assert.equal(site.post({ action: 'session', id: team.id }).ok, true)
 })
 
