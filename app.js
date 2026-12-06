@@ -1,11 +1,11 @@
-import { projectControls } from './editor.mjs?v=2026-7';
+import { projectControls } from './editor.mjs?v=2026-8';
 import { CODE_SUBMISSION, PPT_SUBMISSION, projectUrl } from './project-rules.mjs';
-import { mergeProject } from './project-data.mjs?v=2026-7';
-import { connectArchive } from './archive-backend.mjs?v=2026-7';
+import { mergeProject } from './project-data.mjs?v=2026-8';
+import { connectArchive } from './archive-backend.mjs?v=2026-8';
 
 async function renderArchive() {
   'use strict';
-  const response = await fetch('./projects.json?v=2026-7', { cache: 'no-cache' });
+  const response = await fetch('./projects.json?v=2026-8', { cache: 'no-cache' });
   if (!response.ok) throw new Error('Could not load projects.json');
   const { course, teams } = await response.json();
   const classNames = { front: '앞반', back: '뒷반' };
@@ -18,7 +18,7 @@ async function renderArchive() {
   }
   const formatNumber = (team) => String(team.number ?? '').padStart(2, '0');
   const teamTitle = (team) => team.title?.trim() || '프로젝트명 입력 예정';
-  const teamHref = (team) => `team.html?id=${encodeURIComponent(team.id)}&v=2026-7`;
+  const teamHref = (team) => `team.html?id=${encodeURIComponent(team.id)}&v=2026-8`;
   // Illustrative, original vector drawings. They do not represent actual student submissions.
   const drawings = [
     `<g stroke-linejoin="round"><path d="M68 103 142 60 226 108 152 151Z" fill="#d1dac9"/><path d="M68 103V117L152 165 226 122V108M152 151V165"/><path d="M97 87V48L142 22 187 48V96L142 122Z" fill="#f1f3e9"/><path d="M97 48 142 74 187 48M142 74V122M97 68 142 94 187 68M119 61V100M164 61V109"/><path d="M142 74 164 61V109L142 122Z" fill="#c3f06a"/></g>`,

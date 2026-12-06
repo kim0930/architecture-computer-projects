@@ -1,6 +1,7 @@
-import { connectArchive } from './archive-backend.mjs?v=2026-7'
-import { ADMIN_SESSION_KEY, keepEditToken, newTeamCode, readEditToken, showTeamCode } from './editor.mjs?v=2026-7'
+import { connectArchive } from './archive-backend.mjs?v=2026-8'
+import { ADMIN_SESSION_KEY, keepEditToken, newTeamCode, readEditToken, showTeamCode } from './editor.mjs?v=2026-8'
 import { CODE_SUBMISSION, PPT_SUBMISSION } from './project-rules.mjs'
+import { submissionFields } from './project-data.mjs?v=2026-8'
 
 const content = document.querySelector('#admin-content')
 const logout = document.querySelector('#admin-logout')
@@ -19,21 +20,52 @@ function statusCell(text, active) {
   return cell
 }
 
+function statusSelect(label, options, value) {
+  const select = el('select', 'dashboard-select')
+  select.setAttribute('aria-label', label)
+  for (const [key, name] of Object.entries(options)) {
+    const option = el('option', '', name)
+    option.value = key
+    select.append(option)
+  }
+  select.value = value
+  return select
+}
+
+function getSubmissionStatus(team) {
+  return submissionFields({
+    codeSubmission: team.codeSubmission ?? 'unknown',
+    pptSubmission: team.pptSubmission ?? 'unknown',
+  })
+}
+
+function sameStatus(a, b) {
+  return a.codeSubmission === b.codeSubmission && a.pptSubmission === b.pptSubmission
+}
+
 function renderRow(team, backend, token, onChange) {
   const label = `${groups[team.section]} ${team.number}팀`
   const row = el('tr')
   const heading = el('th')
   heading.scope = 'row'
   const link = el('a', '', `${team.number}팀`)
-  link.href = `team.html?id=${encodeURIComponent(team.id)}&v=2026-7`
+  link.href = `team.html?id=${encodeURIComponent(team.id)}&v=2026-8`
   link.setAttribute('aria-label', `${label} 상세 페이지`)
   heading.append(link, el('small', 'dashboard-team-title', team.title))
 
   const accessCell = statusCell('', false)
-  const code = statusCell(CODE_SUBMISSION[team.codeSubmission] ?? CODE_SUBMISSION.unknown,
-    ['github', 'folder'].includes(team.codeSubmission))
-  const ppt = statusCell(PPT_SUBMISSION[team.pptSubmission] ?? PPT_SUBMISSION.unknown,
-    team.pptSubmission === 'submitted')
+  let savedStatus = getSubmissionStatus(team)
+  const code = statusSelect(`${label} 코드 제출 상태`, CODE_SUBMISSION, savedStatus.codeSubmission)
+  const ppt = statusSelect(`${label} PPT 제출 상태`, PPT_SUBMISSION, savedStatus.pptSubmission)
+  const codeCell = el('td')
+  const pptCell = el('td')
+  const saveCell = el('td')
+  const saveStatus = el('button', 'project-action secondary dashboard-save', '저장')
+  saveStatus.type = 'button'
+  saveStatus.setAttribute('aria-label', `${label} 제출 상태 저장`)
+  codeCell.append(code)
+  pptCell.append(ppt)
+  saveCell.append(saveStatus)
   const controls = el('td')
   const buttons = el('div', 'dashboard-actions')
   const open = el('button', 'project-action')
@@ -42,17 +74,30 @@ function renderRow(team, backend, token, onChange) {
   close.setAttribute('aria-label', `${label} 편집 닫기`)
   buttons.append(open, close)
   controls.append(buttons)
-  row.append(heading, accessCell, code, ppt, controls)
+  row.append(heading, accessCell, codeCell, pptCell, saveCell, controls)
 
   const responseRow = el('tr', 'dashboard-response')
   responseRow.hidden = true
   const responseCell = el('td')
-  responseCell.colSpan = 5
+  responseCell.colSpan = 6
   const status = el('p', 'request-status')
   status.setAttribute('role', 'status')
   const codePanel = el('div', 'team-code-panel')
   responseCell.append(status, codePanel)
   responseRow.append(responseCell)
+
+  function selectedStatus() {
+    return { codeSubmission: code.value, pptSubmission: ppt.value }
+  }
+
+  function updateStatusControls(busy = false) {
+    const changed = !sameStatus(savedStatus, selectedStatus())
+    code.disabled = ppt.disabled = open.disabled = close.disabled = busy
+    saveStatus.disabled = busy || !changed
+    saveStatus.classList.toggle('pending', changed)
+    code.classList.toggle('active', ['github', 'folder'].includes(code.value))
+    ppt.classList.toggle('active', ppt.value === 'submitted')
+  }
 
   function updateAccess() {
     accessCell.firstChild.textContent = team.access.enabled ? '열림' : '닫힘'
@@ -63,7 +108,7 @@ function renderRow(team, backend, token, onChange) {
   }
 
   async function saveAccess(enabled) {
-    open.disabled = close.disabled = true
+    updateStatusControls(true)
     responseRow.hidden = false
     status.textContent = '편집 권한을 저장하는 중…'
     let closed = false
@@ -85,14 +130,42 @@ function renderRow(team, backend, token, onChange) {
       if (error.code === 'conflict') codePanel.replaceChildren()
       status.textContent = error.message
     } finally {
-      open.disabled = close.disabled = false
+      updateStatusControls()
       if (closed) open.focus()
     }
   }
 
+  async function saveSubmissionStatus() {
+    const next = selectedStatus()
+    if (sameStatus(next, savedStatus)) return
+    updateStatusControls(true)
+    responseRow.hidden = false
+    status.textContent = '제출 상태를 저장하는 중…'
+    try {
+      const latest = await backend.readProject(team.id)
+      const latestStatus = getSubmissionStatus({ ...team.submissionDefaults, ...latest })
+      if (!sameStatus(latestStatus, savedStatus)) {
+        throw new Error('제출 상태가 다른 곳에서 변경되었습니다. 페이지를 새로고침해 확인해 주세요.')
+      }
+      const stored = await backend.saveProject({ id: team.id, liveRevision: latest?.revision }, token, 'submission', submissionFields(next))
+      savedStatus = submissionFields(stored)
+      code.value = savedStatus.codeSubmission
+      ppt.value = savedStatus.pptSubmission
+      status.textContent = '제출 상태를 저장했습니다.'
+    } catch (error) {
+      status.textContent = error.message
+    } finally {
+      updateStatusControls()
+    }
+  }
+
   updateAccess()
+  updateStatusControls()
   open.addEventListener('click', () => void saveAccess(true))
   close.addEventListener('click', () => void saveAccess(false))
+  code.addEventListener('change', () => updateStatusControls())
+  ppt.addEventListener('change', () => updateStatusControls())
+  saveStatus.addEventListener('click', () => void saveSubmissionStatus())
   return [row, responseRow]
 }
 
@@ -120,7 +193,7 @@ function dashboard(teams, backend, token) {
     table.setAttribute('aria-labelledby', groupTitle.id)
     const head = el('thead')
     const header = el('tr')
-    for (const title of ['팀', '편집 권한', '코드 제출', 'PPT 제출', '편집 관리']) {
+    for (const title of ['팀', '편집 권한', '코드 제출', 'PPT 제출', '제출 저장', '편집 관리']) {
       const column = el('th', '', title)
       column.scope = 'col'
       header.append(column)
@@ -170,14 +243,14 @@ function loginForm(login, message = '') {
 }
 
 async function start() {
-  const [backend, response] = await Promise.all([connectArchive(), fetch('projects.json?v=2026-7', { cache: 'no-cache' })])
+  const [backend, response] = await Promise.all([connectArchive(), fetch('projects.json?v=2026-8', { cache: 'no-cache' })])
   if (!backend || !response.ok) throw new Error('관리자 화면을 불러올 수 없습니다. 새로고침해 주세요.')
   const { teams } = await response.json()
   const login = async token => {
     if (!/^[a-f0-9]{64}$/.test(token)) throw Object.assign(new Error('관리자 키를 확인해 주세요.'), { code: 'forbidden' })
     const remote = new Map((await backend.readDashboard(token)).map(team => [team.id, team]))
     if (teams.some(team => !remote.has(team.id))) throw new Error('팀 현황을 모두 불러오지 못했습니다. 새로고침해 주세요.')
-    const data = teams.map(team => ({ ...team, ...remote.get(team.id) }))
+    const data = teams.map(team => ({ ...team, ...remote.get(team.id), submissionDefaults: getSubmissionStatus(team) }))
     keepEditToken(ADMIN_SESSION_KEY, token)
     dashboard(data, backend, token)
   }
