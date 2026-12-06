@@ -1,0 +1,114 @@
+(() => {
+  'use strict';
+  const course = window.COURSE || {};
+  const teams = Array.isArray(window.TEAMS) ? window.TEAMS : [];
+  const $ = (sel) => document.querySelector(sel);
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  const formatNumber = (team) => String(team.number ?? '').padStart(2, '0');
+  const teamTitle = (team) => team.title?.trim() || '프로젝트명 입력 예정';
+  const teamHref = (team) => `team.html?id=${encodeURIComponent(team.id)}`;
+  function resultURL(team) {
+    if (typeof team.projectUrl !== 'string' || !team.projectUrl.trim()) return null;
+    try {
+      const url = new URL(team.projectUrl.trim());
+      return ['http:', 'https:'].includes(url.protocol) ? url.href : null;
+    } catch { return null; }
+  }
+  // Illustrative, original vector drawings. They do not represent actual student submissions.
+  const drawings = [
+    `<g stroke-linejoin="round"><path d="M68 103 142 60 226 108 152 151Z" fill="#d1dac9"/><path d="M68 103V117L152 165 226 122V108M152 151V165"/><path d="M97 87V48L142 22 187 48V96L142 122Z" fill="#f1f3e9"/><path d="M97 48 142 74 187 48M142 74V122M97 68 142 94 187 68M119 61V100M164 61V109"/><path d="M142 74 164 61V109L142 122Z" fill="#c3f06a"/></g>`,
+    `<g stroke-linejoin="round"><path d="M78 135 150 94 230 140 158 181Z" fill="#cdd8c8"/><path d="M78 135V146L158 192 230 151V140M158 181V192" transform="translate(0 -12)"/><path d="M93 114V65L139 38 185 65V114L139 141Z" fill="#f1f3e9"/><path d="M93 65 139 92 185 65M139 92V141"/><path d="M139 38V13L185 39 185 65Z" fill="#c3f06a"/><path d="M185 65 213 49V99L185 114M139 13 167 -3 213 24V49L185 65M167 -3V48"/><path d="M93 89 139 116 185 89M162 79V127"/></g>`,
+    `<g transform="translate(46 25)"><path d="M0 115H224M0 115V0M0 87H224M0 58H224M0 29H224" stroke-dasharray="3 4" opacity=".6"/><path d="M18 115V79H47V115M65 115V53H94V115M112 115V68H141V115M159 115V19H188V115" fill="#d3dec9"/><path d="M159 115V19H188V115" fill="#c3f06a"/><path d="M18 60 77 39 126 49 174 3 211 11" stroke-width="2"/><circle cx="77" cy="39" r="3" fill="#f1f3e9"/><circle cx="174" cy="3" r="3" fill="#c3f06a"/></g>`,
+    `<g transform="translate(57 15)"><path d="M0 0H192V135H0Z M12 12H180V123H12Z M12 63H180 M78 12V63 M123 63V123" fill="none"/><path d="M12 12H78V63H12Z" fill="#c3f06a"/><path d="M32 12V63M12 37H78M78 37H180M152 63V123M12 93H123" stroke-dasharray="3 4"/><path d="M78 43A20 20 0 0 1 98 63M123 83A20 20 0 0 0 143 63"/><path d="M45 37 99 37 99 89 150 89" stroke-width="2" stroke-dasharray="5 5"/><circle cx="45" cy="37" r="4" fill="#f1f3e9"/><circle cx="150" cy="89" r="4" fill="#c3f06a"/></g>`,
+    `<g transform="translate(150 80)"><path d="M-90 0 0 -52 90 0 0 52Z M-90 0V14L0 66 90 14V0M0 52V66" fill="#d3dec9"/><path d="M-60 -17 0 -52 60 -17 0 18Z" fill="#c3f06a"/><path d="M-60 -17V-48L0 -83 60 -48V-17M-60 -48 0 -13 60 -48M0 -13V18" fill="none"/><path d="M-30 -65 30 -30M-30 -30 30 -65M-45 -9 15 26M-15 -26 45 9" stroke-dasharray="3 4"/></g>`,
+    `<g transform="translate(150 80)"><circle r="63" stroke-dasharray="3 5"/><ellipse rx="84" ry="34" transform="rotate(-32)"/><ellipse rx="84" ry="34" transform="rotate(32)"/><path d="M-101 0H101M0 -72V72" stroke-dasharray="3 4"/><path d="M-33 20V-25L0 -44 33 -25V20L0 39Z" fill="#f1f3e9"/><path d="M-33 -25 0 -6 33 -25M0 -6V39"/><path d="M0 -6 33 -25V20L0 39Z" fill="#c3f06a"/><circle cx="71" cy="-46" r="6" fill="#c3f06a"/></g>`,
+    `<g transform="translate(55 24)"><path d="M0 0H190V117H0Z" fill="#f1f3e9"/><path d="M0 15H190M54 15V117M54 87H190"/><circle cx="8" cy="7" r="2" fill="currentColor"/><circle cx="16" cy="7" r="2" fill="currentColor"/><path d="M12 31H42M12 42H36M12 53H42M12 76H42M12 87H32"/><path d="M88 59 121 40 153 59 121 78Z" fill="#c3f06a"/><path d="M88 59V43L121 24 153 43V59M88 43 121 62 153 43M121 62V78"/><path d="M68 102H111M153 98H179V108H153Z" fill="#c3f06a"/></g>`,
+    `<g transform="translate(64 20)"><path d="M0 42 86 -7 172 42 86 92Z" fill="#d3dec9"/><path d="M0 42V55L86 105 172 55V42M86 92V105"/><path d="M0 65V78L86 128 172 78V65M0 65 12 58M172 65 160 58M86 115V128"/><path d="M0 88V101L86 151 172 101V88M0 88 12 81M172 88 160 81M86 138V151"/><path d="M29 25 86 -7 143 25 86 58Z" fill="#c3f06a"/><path d="M29 25V42L86 75 143 42V25M86 58V75"/></g>`
+  ];
+  let svgCount = 0;
+  function graphic(team) {
+    const n = Number.isInteger(team.graphic) ? team.graphic : Number(team.number) - 1;
+    const i = ((Number.isFinite(n) ? n : 0) % drawings.length + drawings.length) % drawings.length;
+    const gridId = `grid-${++svgCount}`;
+    const box = el('div','card-graphic');
+    box.setAttribute('aria-hidden','true');
+    box.innerHTML = `<svg viewBox="0 0 300 166" xmlns="http://www.w3.org/2000/svg" fill="none"><defs><pattern id="${gridId}" width="15" height="15" patternUnits="userSpaceOnUse"><path d="M15 0H0V15" fill="none" stroke="currentColor" stroke-width=".5" opacity=".19"/></pattern></defs><rect width="300" height="166" fill="url(#${gridId})"/><g stroke="currentColor" stroke-width="1.35" transform="translate(27 12) scale(.82)">${drawings[i]}</g><path d="M8 8H18M8 8V18M292 8H282M292 8V18M8 158H18M8 158V148M292 158H282M292 158V148" stroke="currentColor" opacity=".45"/></svg>`;
+    return box;
+  }
+  document.querySelectorAll('[data-course]').forEach(node => {
+    const value = course[node.dataset.course];
+    if (typeof value === 'string' && value) node.textContent = value;
+  });
+  function renderHome() {
+    $('#team-count').textContent = String(teams.length).padStart(2,'0');
+    if (course.term) $('#term').textContent = ` / ${course.term}`;
+    $('#sample-note').hidden = !course.sampleData;
+    const grid = $('#project-grid');
+    if (!teams.length) grid.append(el('p','empty-state','아직 등록된 팀 프로젝트가 없습니다.'));
+    for (const team of teams) {
+      const card = el('a','project-card');
+      card.href = teamHref(team);
+      card.setAttribute('aria-label',`${team.number}팀 ${teamTitle(team)} 소개 보기`);
+      const top = el('div','card-top');
+      top.append(el('span','team-label',`TEAM ${formatNumber(team)}`),el('span','card-index',`/ ${formatNumber(team)}`));
+      const body = el('div','card-body');
+      const heading = el('h3','',teamTitle(team));
+      const bottom = el('div','card-bottom');
+      bottom.append(el('span','',course.sampleData ? '예시 프로젝트 · 팀 소개' : '팀 소개 보기'),el('span','card-arrow','↗'));
+      bottom.lastChild.setAttribute('aria-hidden','true');
+      body.append(heading,bottom);
+      card.append(top,graphic(team),body);
+      grid.append(card);
+    }
+  }
+  function renderTeam() {
+    const content = $('#team-content');
+    const id = new URLSearchParams(location.search).get('id');
+    const index = teams.findIndex(t => String(t.id) === id);
+    if (index < 0) {
+      const empty = el('section','empty-state');
+      const link = el('a','','전체 팀 목록으로 이동');link.href='index.html#projects';
+      empty.append(el('h1','','팀을 찾을 수 없습니다.'),el('p','','주소를 확인하거나 팀 목록에서 다시 선택해 주세요.'),link);
+      content.append(empty);return;
+    }
+    const team = teams[index];
+    document.title = `TEAM ${formatNumber(team)} · ${teamTitle(team)} | ${course.course || '건축컴퓨터프로그램'}`;
+    const hero = el('section','team-hero');
+    const copy = el('div');
+    copy.append(el('p','eyebrow',`TEAM ${formatNumber(team)} / STUDENT PROJECT${course.sampleData ? ' · 예시' : ''}`),el('h1','',teamTitle(team)),el('p','team-context',`${course.course || '건축컴퓨터프로그램'} · ${course.grade || '1학년'}${course.term ? ` · ${course.term}` : ''}`));
+    hero.append(copy,graphic(team));
+    const detail = el('div','team-detail');
+    const info = el('div');
+    const description = el('section','detail-section');
+    description.append(el('p','eyebrow muted','01 / ABOUT THE PROJECT'),el('h2','','프로젝트 소개'),el('p','',team.description?.trim() || '프로젝트 소개가 등록될 예정입니다.'));
+    const members = el('section','detail-section');
+    members.append(el('p','eyebrow muted','02 / TEAM MEMBERS'),el('h2','','팀 구성원'));
+    const names = Array.isArray(team.members) ? team.members.filter(n => typeof n === 'string' && n.trim()) : [];
+    if (names.length) {
+      const list = el('ul','member-list');
+      for (const name of names) list.append(el('li','',name));
+      members.append(list);
+    } else members.append(el('p','','팀원 정보가 등록될 예정입니다.'));
+    info.append(description,members);
+    const panel = el('section','result-panel');
+    const url = resultURL(team);
+    panel.append(el('p','eyebrow','03 / PROJECT OUTPUT'),el('h2','','프로젝트 결과물'),el('p','',url ? '팀에서 완성한 프로젝트 결과물을 확인하세요.' : '결과물 링크가 등록되면 이곳에서 확인할 수 있습니다.'));
+    if (url) {
+      const link = el('a','result-button');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.append(el('span','','프로젝트 결과물 보기'),el('span','arrow','↗'));link.lastChild.setAttribute('aria-hidden','true');link.setAttribute('aria-label','프로젝트 결과물 보기 (새 탭)');panel.append(link,el('small','result-note','외부 웹사이트가 새 탭에서 열립니다.'));
+    } else {
+      const disabled = el('span','result-button disabled','결과물 링크 등록 예정');disabled.setAttribute('aria-disabled','true');panel.append(disabled);
+    }
+    detail.append(info,panel);content.append(hero,detail);
+    const nav = el('nav','team-navigation');nav.setAttribute('aria-label','이전 및 다음 팀');
+    if (index > 0) {const prev=el('a','',`← TEAM ${formatNumber(teams[index-1])} · 이전 팀`);prev.href=teamHref(teams[index-1]);nav.append(prev);}
+    if (index < teams.length-1) {const next=el('a','',`다음 팀 · TEAM ${formatNumber(teams[index+1])} →`);next.href=teamHref(teams[index+1]);nav.append(next);}
+    if (teams.length>1) content.append(nav);
+  }
+  if (document.body.dataset.page==='home') renderHome();
+  else if (document.body.dataset.page==='team') renderTeam();
+})();
