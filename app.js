@@ -1,7 +1,12 @@
-(() => {
+import { projectControls } from './editor.mjs';
+import { projectUrl } from './project-rules.mjs';
+
+async function renderArchive() {
   'use strict';
-  const course = window.COURSE || {};
-  const teams = Array.isArray(window.TEAMS) ? window.TEAMS : [];
+  const response = await fetch('./projects.json', { cache: 'no-cache' });
+  if (!response.ok) throw new Error('Could not load projects.json');
+  const { course, teams } = await response.json();
+  const classNames = { front: '앞반', back: '뒷반' };
   const $ = (sel) => document.querySelector(sel);
   function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -12,13 +17,6 @@
   const formatNumber = (team) => String(team.number ?? '').padStart(2, '0');
   const teamTitle = (team) => team.title?.trim() || '프로젝트명 입력 예정';
   const teamHref = (team) => `team.html?id=${encodeURIComponent(team.id)}`;
-  function resultURL(team) {
-    if (typeof team.projectUrl !== 'string' || !team.projectUrl.trim()) return null;
-    try {
-      const url = new URL(team.projectUrl.trim());
-      return ['http:', 'https:'].includes(url.protocol) ? url.href : null;
-    } catch { return null; }
-  }
   // Illustrative, original vector drawings. They do not represent actual student submissions.
   const drawings = [
     `<g stroke-linejoin="round"><path d="M68 103 142 60 226 108 152 151Z" fill="#d1dac9"/><path d="M68 103V117L152 165 226 122V108M152 151V165"/><path d="M97 87V48L142 22 187 48V96L142 122Z" fill="#f1f3e9"/><path d="M97 48 142 74 187 48M142 74V122M97 68 142 94 187 68M119 61V100M164 61V109"/><path d="M142 74 164 61V109L142 122Z" fill="#c3f06a"/></g>`,
@@ -31,7 +29,7 @@
     `<g transform="translate(64 20)"><path d="M0 42 86 -7 172 42 86 92Z" fill="#d3dec9"/><path d="M0 42V55L86 105 172 55V42M86 92V105"/><path d="M0 65V78L86 128 172 78V65M0 65 12 58M172 65 160 58M86 115V128"/><path d="M0 88V101L86 151 172 101V88M0 88 12 81M172 88 160 81M86 138V151"/><path d="M29 25 86 -7 143 25 86 58Z" fill="#c3f06a"/><path d="M29 25V42L86 75 143 42V25M86 58V75"/></g>`
   ];
   let svgCount = 0;
-  function graphic(team) {
+  function drawing(team) {
     const n = Number.isInteger(team.graphic) ? team.graphic : Number(team.number) - 1;
     const i = ((Number.isFinite(n) ? n : 0) % drawings.length + drawings.length) % drawings.length;
     const gridId = `grid-${++svgCount}`;
@@ -40,31 +38,47 @@
     box.innerHTML = `<svg viewBox="0 0 300 166" xmlns="http://www.w3.org/2000/svg" fill="none"><defs><pattern id="${gridId}" width="15" height="15" patternUnits="userSpaceOnUse"><path d="M15 0H0V15" fill="none" stroke="currentColor" stroke-width=".5" opacity=".19"/></pattern></defs><rect width="300" height="166" fill="url(#${gridId})"/><g stroke="currentColor" stroke-width="1.35" transform="translate(27 12) scale(.82)">${drawings[i]}</g><path d="M8 8H18M8 8V18M292 8H282M292 8V18M8 158H18M8 158V148M292 158H282M292 158V148" stroke="currentColor" opacity=".45"/></svg>`;
     return box;
   }
+  function graphic(team, decorative = true) {
+    const url = projectUrl(team.imageUrl, true);
+    if (!url) return drawing(team);
+    const box = el('div', 'card-graphic');
+    const image = el('img');
+    image.alt = decorative ? '' : `${teamTitle(team)} 대표 이미지`;
+    image.loading = decorative ? 'lazy' : 'eager';
+    image.referrerPolicy = 'no-referrer';
+    image.addEventListener('error', () => box.replaceWith(drawing(team)), { once: true });
+    image.src = url;
+    box.append(image);
+    return box;
+  }
   document.querySelectorAll('[data-course]').forEach(node => {
     const value = course[node.dataset.course];
     if (typeof value === 'string' && value) node.textContent = value;
   });
   function renderHome() {
     $('#team-count').textContent = String(teams.length).padStart(2,'0');
-    if (course.term) $('#term').textContent = ` / ${course.term}`;
-    $('#sample-note').hidden = !course.sampleData;
-    const grid = $('#project-grid');
-    if (!teams.length) grid.append(el('p','empty-state','아직 등록된 팀 프로젝트가 없습니다.'));
-    for (const team of teams) {
+    $('#sample-note').hidden = !teams.some(team => team.sample);
+    for (const [sectionId, label] of Object.entries(classNames)) {
+      const grid = $(`#${sectionId}-projects .project-grid`);
+      const classTeams = teams.filter(team => team.section === sectionId);
+      if (!classTeams.length) grid.append(el('p','empty-state','아직 등록된 팀 프로젝트가 없습니다.'));
+      for (const team of classTeams) grid.append(projectCard(team, label));
+    }
+  }
+  function projectCard(team, label) {
       const card = el('a','project-card');
       card.href = teamHref(team);
-      card.setAttribute('aria-label',`${team.number}팀 ${teamTitle(team)} 소개 보기`);
+      card.setAttribute('aria-label',`${label} ${team.number}팀 ${teamTitle(team)} 소개 보기`);
       const top = el('div','card-top');
-      top.append(el('span','team-label',`TEAM ${formatNumber(team)}`),el('span','card-index',`/ ${formatNumber(team)}`));
+      top.append(el('span','team-label',`TEAM ${formatNumber(team)}`));
       const body = el('div','card-body');
-      const heading = el('h3','',teamTitle(team));
+      const heading = el('h4','',teamTitle(team));
       const bottom = el('div','card-bottom');
-      bottom.append(el('span','',course.sampleData ? '예시 프로젝트 · 팀 소개' : '팀 소개 보기'),el('span','card-arrow','↗'));
+      bottom.append(el('span','',team.sample ? '예시 프로젝트 · 팀 소개' : '팀 소개 보기'),el('span','card-arrow','↗'));
       bottom.lastChild.setAttribute('aria-hidden','true');
       body.append(heading,bottom);
       card.append(top,graphic(team),body);
-      grid.append(card);
-    }
+      return card;
   }
   function renderTeam() {
     const content = $('#team-content');
@@ -80,8 +94,12 @@
     document.title = `TEAM ${formatNumber(team)} · ${teamTitle(team)} | ${course.course || '건축컴퓨터프로그램'}`;
     const hero = el('section','team-hero');
     const copy = el('div');
-    copy.append(el('p','eyebrow',`TEAM ${formatNumber(team)} / STUDENT PROJECT${course.sampleData ? ' · 예시' : ''}`),el('h1','',teamTitle(team)),el('p','team-context',`${course.course || '건축컴퓨터프로그램'} · ${course.grade || '1학년'}${course.term ? ` · ${course.term}` : ''}`));
-    hero.append(copy,graphic(team));
+    copy.append(
+      el('p', 'eyebrow', `${classNames[team.section]} · TEAM ${formatNumber(team)}${team.sample ? ' · 예시' : ''}`),
+      el('h1', '', teamTitle(team)),
+      el('p', 'team-context', `${course.term} · ${course.course} · ${course.grade}`),
+    );
+    hero.append(copy,graphic(team, false));
     const detail = el('div','team-detail');
     const info = el('div');
     const description = el('section','detail-section');
@@ -96,19 +114,41 @@
     } else members.append(el('p','','팀원 정보가 등록될 예정입니다.'));
     info.append(description,members);
     const panel = el('section','result-panel');
-    const url = resultURL(team);
+    const url = projectUrl(team.projectUrl);
     panel.append(el('p','eyebrow','03 / PROJECT OUTPUT'),el('h2','','프로젝트 결과물'),el('p','',url ? '팀에서 완성한 프로젝트 결과물을 확인하세요.' : '결과물 링크가 등록되면 이곳에서 확인할 수 있습니다.'));
     if (url) {
       const link = el('a','result-button');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.append(el('span','','프로젝트 결과물 보기'),el('span','arrow','↗'));link.lastChild.setAttribute('aria-hidden','true');link.setAttribute('aria-label','프로젝트 결과물 보기 (새 탭)');panel.append(link,el('small','result-note','외부 웹사이트가 새 탭에서 열립니다.'));
     } else {
       const disabled = el('span','result-button disabled','결과물 링크 등록 예정');disabled.setAttribute('aria-disabled','true');panel.append(disabled);
     }
-    detail.append(info,panel);content.append(hero,detail);
+    detail.append(info,panel);content.append(hero,detail,projectControls(el, team, course));
     const nav = el('nav','team-navigation');nav.setAttribute('aria-label','이전 및 다음 팀');
-    if (index > 0) {const prev=el('a','',`← TEAM ${formatNumber(teams[index-1])} · 이전 팀`);prev.href=teamHref(teams[index-1]);nav.append(prev);}
-    if (index < teams.length-1) {const next=el('a','',`다음 팀 · TEAM ${formatNumber(teams[index+1])} →`);next.href=teamHref(teams[index+1]);nav.append(next);}
-    if (teams.length>1) content.append(nav);
+    const classmates = teams.filter(item => item.section === team.section);
+    const position = classmates.indexOf(team);
+    if (position > 0) {
+      const previous = classmates[position - 1];
+      const link = el('a', '', `← TEAM ${formatNumber(previous)} · 이전 팀`);
+      link.href = teamHref(previous);
+      nav.append(link);
+    }
+    if (position < classmates.length - 1) {
+      const next = classmates[position + 1];
+      const link = el('a', '', `다음 팀 · TEAM ${formatNumber(next)} →`);
+      link.href = teamHref(next);
+      nav.append(link);
+    }
+    if (nav.childElementCount) content.append(nav);
   }
   if (document.body.dataset.page==='home') renderHome();
   else if (document.body.dataset.page==='team') renderTeam();
-})();
+}
+
+renderArchive().catch(error => {
+  console.error(error);
+  document.querySelector('#team-content, #projects').append(
+    Object.assign(document.createElement('p'), {
+      className: 'empty-state',
+      textContent: '프로젝트를 불러오지 못했습니다. 페이지를 새로고침해 주세요.',
+    }),
+  );
+});
