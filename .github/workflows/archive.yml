@@ -40,20 +40,15 @@ jobs:
           await appendFile(process.env.GITHUB_OUTPUT, `status=${status}\nmessage=${message}\n`)
           JS
 
-  deploy:
+  build:
     needs: apply
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' &&
       (github.event_name != 'issues' || contains(fromJSON('["updated","replay"]'), needs.apply.outputs.status))
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     permissions:
       contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.pages.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -68,6 +63,18 @@ jobs:
       - uses: actions/upload-pages-artifact@v5.0.0
         with:
           path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
       - uses: actions/deploy-pages@v5.0.1
         id: pages
 
