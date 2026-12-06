@@ -1,6 +1,7 @@
-import { GITHUB_URL_MAX, LIMITS, coverSource } from './project-rules.mjs?v=2026-13'
-import { mergeProject, projectFields } from './project-data.mjs?v=2026-13'
-import { compressCover } from './cover-image.mjs?v=2026-13'
+import { GITHUB_URL_MAX, LIMITS, coverSource } from './project-rules.mjs?v=2026-14'
+import { mergeProject, projectFields } from './project-data.mjs?v=2026-14'
+import { compressCover } from './cover-image.mjs?v=2026-14'
+import { adminHref, BASE_YEAR } from './archive-years.mjs?v=2026-14'
 
 export const ADMIN_SESSION_KEY = 'architectureArchive:admin'
 
@@ -219,7 +220,7 @@ function accessForm(el, team, token, initial, backend) {
   handleSave(form, status, async (_data, button) => {
     const enabled = button !== close
     const code = enabled ? newTeamCode() : ''
-    active = await backend.saveAccess(team.id, token, active.revision, enabled, code)
+    active = await backend.saveAccess(team, token, active.revision, enabled, code)
     update()
     codePanel.replaceChildren()
     if (enabled) showTeamCode(el, codePanel, code, status)
@@ -244,7 +245,7 @@ export function projectControls(el, team, backend, onSaved) {
   }
 
   let current = team
-  const teamStorage = 'architectureArchive:editor:' + team.id
+  const teamStorage = 'architectureArchive:editor:' + (team.year === BASE_YEAR ? team.id : `${team.year}:${team.id}`)
 
   function lastSession() {
     for (const key of [ADMIN_SESSION_KEY, teamStorage]) {
@@ -271,7 +272,7 @@ export function projectControls(el, team, backend, onSaved) {
   }
 
   async function signedIn(token) {
-    const { role, access, githubUrl } = await backend.getSession(team.id, token)
+    const { role, access, githubUrl } = await backend.getSession(team, token)
     if (role !== 'admin' && role !== 'editor') throw new Error('페이지를 새로고침한 뒤 다시 로그인해 주세요.')
     const admin = role === 'admin'
     const storageKey = admin ? ADMIN_SESSION_KEY : teamStorage
@@ -285,7 +286,7 @@ export function projectControls(el, team, backend, onSaved) {
     session.replaceChildren(el('p', 'form-help', admin ? '관리자로 편집 중' : '팀원으로 편집 중'), logout)
     if (admin) {
       const dashboard = el('a', 'project-action secondary', '전체 팀 관리')
-      dashboard.href = 'admin.html?v=2026-13'
+      dashboard.href = adminHref(team.year)
       session.append(dashboard)
     }
 

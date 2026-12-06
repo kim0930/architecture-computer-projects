@@ -1,7 +1,8 @@
-import { connectArchive } from './archive-backend.mjs?v=2026-13'
-import { ADMIN_SESSION_KEY, keepEditToken, newTeamCode, readEditToken, showTeamCode, projectInputs } from './editor.mjs?v=2026-13'
-import { GITHUB_URL_MAX } from './project-rules.mjs?v=2026-13'
-import { githubSubmission, mergeProject, projectFields } from './project-data.mjs?v=2026-13'
+import { connectArchive } from './archive-backend.mjs?v=2026-14'
+import { ADMIN_SESSION_KEY, keepEditToken, newTeamCode, readEditToken, showTeamCode, projectInputs } from './editor.mjs?v=2026-14'
+import { GITHUB_URL_MAX } from './project-rules.mjs?v=2026-14'
+import { githubSubmission, mergeProject, projectFields } from './project-data.mjs?v=2026-14'
+import { adminHref, archiveHref, BASE_YEAR, teamHref, yearOptions, yearTeams } from './archive-years.mjs?v=2026-14'
 
 const content = document.querySelector('#admin-content')
 const logout = document.querySelector('#admin-logout')
@@ -26,7 +27,7 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
   const heading = el('th')
   heading.scope = 'row'
   const link = el('a', '', `${team.number}팀`)
-  link.href = `team.html?id=${encodeURIComponent(team.id)}&v=2026-13`
+  link.href = teamHref(team)
   link.setAttribute('aria-label', `${label} 상세 페이지`)
   const teamTitle = el('small', 'dashboard-team-title', team.title)
   const toggle = el('button', 'project-action secondary dashboard-project-toggle', '정보 편집')
@@ -150,7 +151,7 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
       try {
         const code = enabled ? newTeamCode() : ''
         const replaced = team.access.enabled
-        team.access = await backend.saveAccess(team.id, token, team.access.revision, enabled, code)
+        team.access = await backend.saveAccess(team, token, team.access.revision, enabled, code)
         codePanel.replaceChildren()
         updateAccess()
         if (enabled) {
@@ -204,7 +205,45 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
   return controller
 }
 
-function dashboard(teams, backend, token) {
+function yearField(form, name, label, initial, min, max) {
+  const field = el('label', 'project-field', label)
+  const input = el('input')
+  input.type = 'number'
+  input.name = name
+  input.min = min
+  input.max = max
+  input.step = 1
+  input.required = true
+  input.value = initial
+  field.append(input)
+  form.append(field)
+}
+
+function dashboard(teams, archive, backend, token, showArchive, { notice = '', focusYear = false } = {}) {
+  const yearPanel = el('div', 'dashboard-years')
+  const yearActions = el('div', 'dashboard-year-actions')
+  const yearControl = el('div', 'year-control')
+  const yearLabel = el('label', '', '연도')
+  const yearSelect = el('select')
+  yearSelect.id = yearLabel.htmlFor = 'dashboard-year'
+  yearOptions(yearSelect, archive.years, archive.year)
+  yearControl.append(yearLabel, yearSelect)
+  const add = el('details', 'dashboard-year-add')
+  add.append(el('summary', 'project-action secondary', '연도 추가'))
+  const yearForm = el('form', 'project-form dashboard-year-form')
+  const yearFields = el('div', 'dashboard-year-fields')
+  yearField(yearFields, 'year', '새 연도', Math.max(...archive.years) + 1, BASE_YEAR + 1, 9999)
+  yearField(yearFields, 'front', '앞반 팀 수', teams.filter(team => team.section === 'front').length, 0, 99)
+  yearField(yearFields, 'back', '뒷반 팀 수', teams.filter(team => team.section === 'back').length, 0, 99)
+  const create = el('button', 'project-action', '연도 만들기')
+  create.type = 'submit'
+  yearForm.append(yearFields, create)
+  add.append(yearForm)
+  yearActions.append(yearControl, add)
+  const yearStatus = el('p', 'request-status', notice)
+  yearStatus.setAttribute('role', 'status')
+  yearPanel.append(yearActions, yearStatus)
+
   const toolbar = el('div', 'dashboard-toolbar')
   const summary = el('p', 'dashboard-summary')
   const actions = el('div', 'dashboard-bulk-actions')
@@ -221,10 +260,11 @@ function dashboard(teams, backend, token) {
   function update() {
     const openCount = teams.filter(team => team.access.enabled).length
     const dirtyCount = rows.filter(row => row.dirty()).length
-    const label = `총 ${teams.length}팀 · 편집 열림 ${openCount}팀 · 닫힘 ${teams.length - openCount}팀 · 저장할 변경 ${dirtyCount}팀`
+    const label = `${archive.year}년도 · 총 ${teams.length}팀 · 편집 열림 ${openCount}팀 · 닫힘 ${teams.length - openCount}팀 · 저장할 변경 ${dirtyCount}팀`
     if (summary.textContent !== label) summary.textContent = label
     expand.textContent = rows.every(row => row.expanded()) ? '모든 입력란 접기' : '모든 입력란 펼치기'
-    expand.disabled = logout.disabled = busy
+    expand.disabled = logout.disabled = yearSelect.disabled = busy
+    yearForm.inert = add.inert = busy
     save.disabled = busy || dirtyCount === 0
     rows.forEach(row => row.updateControls(busy))
   }
@@ -254,7 +294,7 @@ function dashboard(teams, backend, token) {
             throw Object.assign(error, { teamId: row.id })
           }
         }))
-        const saved = await backend.saveProjects(token, prepared.map(item => item.change))
+        const saved = await backend.saveProjects(archive.year, token, prepared.map(item => item.change))
         const savedById = new Map(saved.map(item => [item.id, item]))
         candidates.forEach((row, index) => row.apply(savedById.get(row.id), prepared[index].image))
         status.textContent = `${candidates.length}팀의 변경사항을 저장했습니다.`
@@ -265,6 +305,46 @@ function dashboard(teams, backend, token) {
       }
     })
   }
+
+  function discardUnsaved() {
+    return !rows.some(row => row.dirty()) || window.confirm('저장하지 않은 변경사항이 있습니다. 이 연도의 변경사항을 버릴까요?')
+  }
+
+  yearSelect.addEventListener('change', () => {
+    const year = Number(yearSelect.value)
+    if (year === archive.year) return
+    if (!discardUnsaved()) {
+      yearSelect.value = archive.year
+      return
+    }
+    void runUpdate(async () => {
+      yearStatus.textContent = `${year}년도 팀을 불러오는 중…`
+      try {
+        showArchive(await backend.readDashboard(token, year), { focusYear: true })
+      } catch (error) {
+        yearSelect.value = archive.year
+        yearStatus.textContent = error.message
+      }
+    })
+  })
+
+  yearForm.addEventListener('submit', event => {
+    event.preventDefault()
+    if (!discardUnsaved()) return
+    const { year, front, back } = yearForm.elements
+    const newYear = year.valueAsNumber
+    const frontCount = front.valueAsNumber
+    const backCount = back.valueAsNumber
+    void runUpdate(async () => {
+      yearStatus.textContent = `${newYear}년도 팀을 만드는 중…`
+      try {
+        const created = await backend.createYear(token, newYear, frontCount, backCount)
+        showArchive(created, { notice: `${newYear}년도 팀 ${created.teams.length}개를 등록했습니다.`, focusYear: true })
+      } catch (error) {
+        yearStatus.textContent = error.message
+      }
+    })
+  })
 
   expand.addEventListener('click', () => {
     const expanded = rows.every(row => row.expanded())
@@ -307,7 +387,8 @@ function dashboard(teams, backend, token) {
   }
   update()
   logout.hidden = false
-  content.replaceChildren(toolbar, tables)
+  content.replaceChildren(yearPanel, toolbar, tables)
+  if (focusYear) yearSelect.focus({ preventScroll: true })
 }
 
 function loginForm(login, message = '') {
@@ -341,19 +422,36 @@ function loginForm(login, message = '') {
 }
 
 async function start() {
-  const [backend, response] = await Promise.all([connectArchive(), fetch('projects.json?v=2026-13', { cache: 'no-cache' })])
+  const [backend, response] = await Promise.all([connectArchive(), fetch('projects.json?v=2026-14', { cache: 'no-cache' })])
   if (!backend || !response.ok) throw new Error('관리자 화면을 불러올 수 없습니다. 새로고침해 주세요.')
-  const { teams } = await response.json()
+  const { teams: baseline } = await response.json()
   const login = async token => {
     if (!/^[a-f0-9]{64}$/.test(token)) throw Object.assign(new Error('관리자 키를 확인해 주세요.'), { code: 'forbidden' })
-    const remote = new Map((await backend.readDashboard(token)).map(team => [team.id, team]))
-    if (teams.some(team => !remote.has(team.id))) throw new Error('팀 현황을 모두 불러오지 못했습니다. 새로고침해 주세요.')
-    const data = teams.map(team => {
-      const { project, access, githubUrl, liveRevision } = remote.get(team.id)
-      return { ...mergeProject(team, project), access, githubUrl, liveRevision }
-    })
+    const selected = new URLSearchParams(location.search).get('year') ?? undefined
+    const showArchive = (archive, options) => {
+      if (!Number.isInteger(archive.year)) throw new Error('연도별 팀 현황을 불러오지 못했습니다.')
+      const teams = yearTeams(archive, baseline)
+      const remote = new Map(archive.teams.map(team => [team.id, team]))
+      if (teams.some(team => !remote.has(team.id))) throw new Error('팀 현황을 모두 불러오지 못했습니다. 새로고침해 주세요.')
+      const data = teams.map(team => {
+        const { project, access, githubUrl, liveRevision } = remote.get(team.id)
+        return { ...mergeProject(team, project), access, githubUrl, liveRevision }
+      })
+      history.replaceState(history.state, '', adminHref(archive.year))
+      document.querySelector('[data-year-projects]').href = archiveHref(archive.year, '#projects')
+      dashboard(data, archive, backend, token, showArchive, options)
+    }
+    let archive
+    let notice = ''
+    try {
+      archive = await backend.readDashboard(token, selected)
+    } catch (error) {
+      if (error.code !== 'invalid' || selected === undefined) throw error
+      archive = await backend.readDashboard(token)
+      notice = '등록된 연도가 아니어서 최신 연도를 표시합니다.'
+    }
+    showArchive(archive, { notice })
     keepEditToken(ADMIN_SESSION_KEY, token)
-    dashboard(data, backend, token)
   }
   logout.addEventListener('click', () => {
     keepEditToken(ADMIN_SESSION_KEY, '')

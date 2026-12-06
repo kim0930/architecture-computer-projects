@@ -238,3 +238,87 @@ test('a validation error, a conflict, or a duplicate team prevents all writes in
   assert.equal(site.get().projects[id], undefined)
   assert.equal(site.get().projects[second.id].revision, 1)
 })
+
+test('only an administrator can add valid future years, and the newest year can be selected', () => {
+  const site = fixture()
+  const create = { action: 'createYear', year: 2027, front: 2, back: 3 }
+  assert.equal(site.post(create, invalidKey).code, 'forbidden')
+  assert.equal(site.post({ ...create, year: 2026 }).code, 'invalid')
+  assert.equal(site.post({ ...create, front: 0, back: 0 }).code, 'invalid')
+  assert.equal(site.post({ ...create, front: -1 }).code, 'invalid')
+  assert.equal(site.post({ ...create, back: 100 }).code, 'invalid')
+  const next = site.post(create)
+  assert.equal(next.year, 2027)
+  assert.deepEqual(next.years, [2027, 2026])
+  assert.deepEqual(next.teams.map(({ id, section, number }) => [id, section, number]), [
+    ['team-01', 'front', 1], ['team-02', 'front', 2], ['team-03', 'back', 1],
+    ['team-04', 'back', 2], ['team-05', 'back', 3],
+  ])
+  assert.equal(site.post({ ...create, front: 9 }).code, 'conflict')
+  assert.equal(site.post({ ...create, year: 2028, front: 0, back: 10 }).teams.length, 10)
+  const latest = site.get({ parameter: { latest: '1' } })
+  assert.equal(latest.year, 2028)
+  assert.deepEqual(latest.years, [2028, 2027, 2026])
+  assert.equal(latest.teams.every(team => team.section === 'back'), true)
+  assert.deepEqual(latest.projects, {})
+  assert.equal(site.post({ action: 'dashboard', latest: true }).year, 2028)
+  assert.equal(site.post({ action: 'dashboard' }).year, 2026)
+  assert.equal(site.get({ parameter: { year: '2029' } }).code, 'invalid')
+  assert.equal(site.post({ action: 'dashboard', year: '20x7' }).code, 'invalid')
+})
+
+test('legacy links, team codes, covers, and private addresses stay isolated when a team ID repeats across years', () => {
+  const site = fixture()
+  site.post({ action: 'access', revision: 0, enabled: true, code: teamCode })
+  const bytes = Buffer.alloc(50)
+  bytes.write('RIFF')
+  bytes.write('WEBP', 8)
+  const coverImage = 'data:image/webp;base64,' + bytes.toString('base64')
+  const legacy = { ...teamFields, title: '2026년 기존 프로젝트', coverImage }
+  assert.equal(site.post({ action: 'project', revision: 0, fields: legacy }, teamCode).ok, true)
+
+  site.post({ action: 'createYear', year: 2027, front: 1, back: 1 })
+  assert.equal(site.post({ action: 'session', year: 2027 }, teamCode).code, 'forbidden')
+  assert.equal(site.post({ action: 'access', year: 2027, revision: 0, enabled: true, code: newCode }).ok, true)
+  assert.equal(site.post({ action: 'session' }, newCode).code, 'forbidden')
+  assert.equal(site.post({
+    action: 'project', year: 2027, revision: 0, fields: { ...teamFields, title: '2027년 프로젝트', githubUrl },
+  }, newCode).ok, true)
+  const yearProject = site.get({ parameter: { year: '2027', id } })
+  assert.equal(yearProject.projects[id].title, '2027년 프로젝트')
+  assert.equal(yearProject.projects[id].githubSubmitted, true)
+  assert.equal(yearProject.projects[id].imageData, '')
+  assert.equal(site.get({ parameter: { id } }).projects[id].title, legacy.title)
+  assert.equal(site.get({ parameter: { year: '2026', id } }).projects[id].imageData, coverImage)
+  assert.equal(site.post({ action: 'session' }, teamCode).githubUrl, '')
+  assert.equal(site.post({ action: 'session', year: 2027 }, newCode).githubUrl, githubUrl)
+  assert.ok(!JSON.stringify(yearProject).includes(githubUrl))
+  assert.ok(!JSON.stringify(yearProject).includes(newCode))
+  assert.equal(site.get({ parameter: { year: '2027', id: 'team-18' } }).code, 'invalid')
+})
+
+test('bulk updates use the selected year without changing another year with the same team IDs', () => {
+  const site = fixture()
+  site.post({ action: 'createYear', year: 2027, front: 1, back: 1 })
+  site.post({ action: 'createYear', year: 2028, front: 1, back: 1 })
+  const changed = site.post({ year: 2027, action: 'projectBatch', changes: [
+    { id, revision: 0, action: 'project', fields: teamFields },
+    { id: 'team-02', revision: 0, action: 'githubSubmission', fields: { githubUrl } },
+  ] })
+  assert.equal(changed.ok, true)
+  assert.equal(site.get({ parameter: { year: '2027' } }).projects[id].title, teamFields.title)
+  assert.deepEqual(site.get({ parameter: { year: '2028' } }).projects, {})
+  assert.deepEqual(site.get().projects, {})
+  assert.equal(site.post({ year: 2027, action: 'dashboard' }).teams[1].githubUrl, githubUrl)
+  assert.equal(site.post({ year: 2028, action: 'dashboard' }).teams[1].githubUrl, '')
+})
+
+test('the existing storage limit is checked before a save can exceed the property store capacity', () => {
+  const site = fixture()
+  for (let index = 0; index < 60; index += 1) site.store.set('stored:' + index, 'A'.repeat(8510))
+  const response = site.post({
+    action: 'project', revision: 0, fields: { ...teamFields, description: '예'.repeat(2400) },
+  })
+  assert.equal(response.code, 'capacity')
+  assert.equal(site.store.has(id), false)
+})

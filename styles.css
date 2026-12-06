@@ -113,6 +113,16 @@ h2{font-size:clamp(28px,3vw,39px);font-weight:800;letter-spacing:-.065em;line-he
 .dashboard-header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
 .dashboard-header h1{font-size:clamp(36px,5vw,62px);margin:0}
 .dashboard-login{max-width:380px;padding:18px;border:1px solid var(--line);background:var(--surface)}
+.dashboard-years{display:grid;gap:8px;padding:12px;border:1px solid var(--line);background:var(--surface)}
+.dashboard-year-actions{display:flex;align-items:start;flex-wrap:wrap;gap:10px}
+.dashboard-year-add{flex:1;min-width:min(100%,130px)}
+.dashboard-year-add summary{list-style:none}
+.dashboard-year-add summary::-webkit-details-marker{display:none}
+.dashboard-year-add[open] summary{background:var(--wash)}
+.dashboard-year-form{border-top:1px solid var(--line);padding-top:12px}
+.dashboard-year-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media(max-width:590px){.dashboard-year-add[open]{flex-basis:100%}}
+@media(max-width:390px){.dashboard-year-fields{grid-template-columns:1fr}}
 .dashboard-summary{margin:0;color:var(--muted);font-size:14px;font-weight:700}
 .dashboard-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-items:start}
 .dashboard-class{min-width:0}
@@ -260,6 +270,20 @@ h2{font-size:clamp(28px,3vw,39px);font-weight:800;letter-spacing:-.065em;line-he
   white-space: nowrap;
 }
 .team-count strong {font: 700 16px var(--mono); color: var(--ink)}
+.archive-navigation {display:flex; align-items:center; flex-wrap:wrap; gap:9px}
+.year-control {display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:700}
+.year-control select {
+  min-height:36px;
+  padding:5px 24px 5px 9px;
+  border:1px solid var(--control);
+  border-radius:0;
+  background:var(--surface);
+  color:var(--ink);
+  font:inherit;
+}
+.year-control select:focus-visible {outline:3px solid #333; outline-offset:2px}
+#archive-status {margin-top:10px}
+#archive-status:empty {display:none}
 .class-navigation {display: flex; flex-wrap: wrap; gap: 7px}
 .class-navigation a {
   display: inline-flex;

@@ -1,13 +1,14 @@
-import { projectControls } from './editor.mjs?v=2026-13';
-import { coverSource, projectUrl } from './project-rules.mjs?v=2026-13';
-import { mergeProject } from './project-data.mjs?v=2026-13';
-import { connectArchive } from './archive-backend.mjs?v=2026-13';
+import { projectControls } from './editor.mjs?v=2026-14';
+import { coverSource, projectUrl } from './project-rules.mjs?v=2026-14';
+import { mergeProject } from './project-data.mjs?v=2026-14';
+import { connectArchive } from './archive-backend.mjs?v=2026-14';
+import { adminHref, archiveHref, BASE_YEAR, teamHref, yearOptions, yearTeams } from './archive-years.mjs?v=2026-14';
 
 async function renderArchive() {
   'use strict';
-  const response = await fetch('./projects.json?v=2026-13', { cache: 'no-cache' });
+  const response = await fetch('./projects.json?v=2026-14', { cache: 'no-cache' });
   if (!response.ok) throw new Error('Could not load projects.json');
-  const { course, teams } = await response.json();
+  const { course, teams: baseline } = await response.json();
   const classNames = { front: '앞반', back: '뒷반' };
   const $ = (sel) => document.querySelector(sel);
   function el(tag, className, text) {
@@ -18,7 +19,6 @@ async function renderArchive() {
   }
   const formatNumber = (team) => String(team.number ?? '').padStart(2, '0');
   const teamTitle = (team) => team.title?.trim() || '프로젝트명 입력 예정';
-  const teamHref = (team) => `team.html?id=${encodeURIComponent(team.id)}&v=2026-13`;
   // Illustrative, original vector drawings. They do not represent actual student submissions.
   const drawings = [
     `<g stroke-linejoin="round"><path d="M68 103 142 60 226 108 152 151Z" fill="#d6d6d6"/><path d="M68 103V117L152 165 226 122V108M152 151V165"/><path d="M97 87V48L142 22 187 48V96L142 122Z" fill="#f7f7f7"/><path d="M97 48 142 74 187 48M142 74V122M97 68 142 94 187 68M119 61V100M164 61V109"/><path d="M142 74 164 61V109L142 122Z" fill="#b8b8b8"/></g>`,
@@ -96,7 +96,7 @@ async function renderArchive() {
     return card;
   }
   function teamDescription(team, editButton) {
-    document.title = `TEAM ${formatNumber(team)} · ${teamTitle(team)} | ${course.course || '건축컴퓨터프로그램'}`;
+    document.title = `${team.year}년도 ${classNames[team.section]} ${team.number}팀 · ${teamTitle(team)} | ${course.course}`;
     const hero = el('section','team-hero');
     const copy = el('div');
     const titleRow = el('div', 'team-title-row');
@@ -107,7 +107,7 @@ async function renderArchive() {
     copy.append(
       titleRow,
       el('h2', 'team-project-title', teamTitle(team)),
-      el('p', 'team-context', `${course.term} · ${course.course} · ${course.grade}`),
+      el('p', 'team-context', `${team.year}년도 · ${course.course} · ${course.grade}`),
     );
     hero.append(copy,graphic(team, false));
     const detail = el('div','team-detail');
@@ -135,16 +135,14 @@ async function renderArchive() {
     detail.append(info,panel);
     return [hero, detail];
   }
-  async function renderTeam() {
+  function renderTeam(team, classmates, backend) {
     const content = $('#team-content');
-    const id = new URLSearchParams(location.search).get('id');
-    const team = teams.find(item => item.id === id);
     if (!team) {
       const empty = el('section', 'empty-state');
       const link = el('a', '', '전체 팀 목록으로 이동');
       link.href = './#projects';
       empty.append(el('h1', '', '팀을 찾을 수 없습니다.'), el('p', '', '주소를 확인하거나 팀 목록에서 다시 선택해 주세요.'), link);
-      content.append(empty);
+      content.replaceChildren(empty);
       return;
     }
 
@@ -173,9 +171,8 @@ async function renderArchive() {
       detailView.replaceChildren(detail);
     };
     showData(team);
-    content.append(heroView, editing, detailView);
+    content.replaceChildren(heroView, editing, detailView);
     const nav = el('nav','team-navigation');nav.setAttribute('aria-label','이전 및 다음 팀');
-    const classmates = teams.filter(item => item.section === team.section);
     const position = classmates.indexOf(team);
     if (position > 0) {
       const previous = classmates[position - 1];
@@ -190,40 +187,57 @@ async function renderArchive() {
       nav.append(link);
     }
     if (nav.childElementCount) content.append(nav);
-
-    try {
-      const backend = await connectArchive();
-      const project = backend ? mergeProject(team, await backend.readProject(id)) : team;
-      if (project !== team) showData(project);
-      editing.replaceChildren(projectControls(el, project, backend, showData));
-    } catch (error) {
-      console.error(error);
-      editing.replaceChildren(projectControls(el, team, null, showData));
-    }
+    editing.replaceChildren(projectControls(el, team, backend, showData));
   }
-  if (document.body.dataset.page === 'home') {
+
+  const home = document.body.dataset.page === 'home';
+  const params = new URLSearchParams(location.search);
+  const selected = params.get('year') ?? (home ? undefined : BASE_YEAR);
+  const id = home ? undefined : params.get('id');
+  if (!home && !id) {
+    renderTeam(null, [], null);
+    return;
+  }
+
+  let backend = await connectArchive();
+  let archive;
+  let fallback = false;
+  try {
+    if (!backend) throw new Error('저장 서비스에 연결할 수 없습니다.');
+    archive = await backend.readArchive(selected, id);
+    if (!Number.isInteger(archive.year)) throw new Error('연도별 목록을 불러올 수 없습니다.');
+  } catch (error) {
+    if (error.code === 'invalid' || (selected !== undefined && String(selected) !== String(BASE_YEAR))) throw error;
+    backend = null;
+    fallback = true;
+    archive = { year: BASE_YEAR, years: [BASE_YEAR], projects: {} };
+  }
+
+  const { year, years, projects } = archive;
+  const teams = yearTeams(archive, baseline).map(team => mergeProject(team, projects[team.id]));
+  for (const link of document.querySelectorAll('[data-year-projects]')) link.href = archiveHref(year, '#projects');
+  for (const link of document.querySelectorAll('[data-year-admin]')) link.href = adminHref(year);
+
+  if (home) {
+    document.title = `${year}년도 ${course.course} | 팀 프로젝트`;
+    $('.course-year strong').textContent = year;
+    const yearSelect = $('#archive-year');
+    yearOptions(yearSelect, years, year);
+    yearSelect.disabled = false;
+    yearSelect.addEventListener('change', () => {
+      location.href = archiveHref(yearSelect.value, '#projects');
+    });
+    $('#archive-status').textContent = fallback ? '저장된 최신 프로젝트 정보를 불러오지 못했습니다.' : '';
     renderHome(teams);
-    try {
-      const backend = await connectArchive();
-      if (backend) {
-        const published = await backend.readProjects();
-        renderHome(teams.map(team => mergeProject(team, published.get(team.id))));
-      }
-    } catch (error) {
-      console.error(error);
-      $('#projects').append(el('p', 'form-help', '최신 프로젝트 정보를 불러오지 못했습니다.'));
-    }
-  } else if (document.body.dataset.page === 'team') {
-    await renderTeam();
+  } else {
+    const team = teams.find(item => item.id === id);
+    const classmates = team ? teams.filter(item => item.section === team.section) : [];
+    renderTeam(team, classmates, backend);
   }
 }
 
 renderArchive().catch(error => {
   console.error(error);
-  document.querySelector('#team-content, #projects').append(
-    Object.assign(document.createElement('p'), {
-      className: 'empty-state',
-      textContent: '프로젝트를 불러오지 못했습니다. 페이지를 새로고침해 주세요.',
-    }),
-  );
+  const status = document.querySelector('#archive-status, #team-content');
+  status.textContent = error.code === 'invalid' ? error.message : '프로젝트를 불러오지 못했습니다. 페이지를 새로고침해 주세요.';
 });

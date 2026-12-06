@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="서울과학기술대학교 건축공학전공 2026년도 건축컴퓨터프로그램 팀 프로젝트 아카이브">
+  <meta name="description" content="서울과학기술대학교 건축공학전공 건축컴퓨터프로그래밍 연도별 팀 프로젝트 아카이브">
   <meta name="theme-color" content="#f8f8f8">
-  <title>2026년도 건축컴퓨터프로그램 | 팀 프로젝트</title>
-  <link rel="stylesheet" href="styles.css?v=2026-13">
-  <script type="module" src="app.js?v=2026-13"></script>
+  <title>건축컴퓨터프로그래밍 | 팀 프로젝트</title>
+  <link rel="stylesheet" href="styles.css?v=2026-14">
+  <script type="module" src="app.js?v=2026-14"></script>
 </head>
 <body data-page="home">
   <a class="skip" href="#projects">프로젝트 목록 바로가기</a>
@@ -18,7 +18,7 @@
     </a>
     <nav class="site-navigation" aria-label="주 메뉴">
       <a class="nav-link" href="#projects">팀 프로젝트</a>
-      <a class="nav-link" href="admin.html?v=2026-13">관리자</a>
+      <a class="nav-link" data-year-admin href="admin.html?v=2026-14">관리자</a>
     </nav>
   </header>
   <main>
@@ -26,7 +26,7 @@
       <div class="hero-inner wrap">
         <p class="course-year"><strong>2026</strong><span>년도</span></p>
         <div class="hero-copy">
-          <h1 id="hero-title">건축컴퓨터<br>프로그램</h1>
+          <h1 id="hero-title">건축컴퓨터<br>프로그래밍</h1>
           <p class="hero-description">건축공학전공 1학년 팀 프로젝트</p>
           <a class="hero-link" href="#projects">프로젝트 둘러보기 <span aria-hidden="true">↓</span></a>
         </div>
@@ -38,11 +38,18 @@
           <h2 id="projects-title">팀 프로젝트</h2>
           <p class="team-count"><strong id="team-count">–</strong>팀</p>
         </div>
-        <nav class="class-navigation" aria-label="분반 바로가기">
-          <a href="#front-projects">앞반 <span aria-hidden="true">↓</span></a>
-          <a href="#back-projects">뒷반 <span aria-hidden="true">↓</span></a>
-        </nav>
+        <div class="archive-navigation">
+          <div class="year-control">
+            <label for="archive-year">연도</label>
+            <select id="archive-year" disabled><option value="2026">2026년도</option></select>
+          </div>
+          <nav class="class-navigation" aria-label="분반 바로가기">
+            <a href="#front-projects">앞반 <span aria-hidden="true">↓</span></a>
+            <a href="#back-projects">뒷반 <span aria-hidden="true">↓</span></a>
+          </nav>
+        </div>
       </div>
+      <p id="archive-status" class="form-help" role="status">연도별 프로젝트를 불러오는 중입니다.</p>
       <p id="sample-note" class="sample-note" hidden>‘예시’가 붙은 프로젝트는 실제 팀 정보가 등록되면 업데이트됩니다.</p>
       <section class="class-projects" id="front-projects" aria-labelledby="front-title">
         <div class="class-heading"><h3 id="front-title">앞반</h3><p class="class-count"></p></div>

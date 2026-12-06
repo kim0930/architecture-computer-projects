@@ -1,8 +1,11 @@
-const ARCHIVE_TEAMS = Array.from({ length: 18 }, (_, index) => 'team-' + String(index + 1).padStart(2, '0'));
+const BASE_YEAR = 2026;
+const MAX_CLASS_TEAMS = 99;
+const LEGACY_TEAMS = Array.from({ length: 18 }, (_, index) => 'team-' + String(index + 1).padStart(2, '0'));
 const ADMIN_CODE_PROPERTY = 'ARCHIVE_ADMIN_CODE';
 const COVER_CHUNK_SIZE = 6000;
 const COVER_CHUNKS = 3;
 const PROJECT_REQUEST_LIMIT = 28000;
+const PROPERTY_STORAGE_LIMIT = 500 * 1024;
 
 function setupArchive() {
   const properties = PropertiesService.getScriptProperties();
@@ -19,15 +22,19 @@ function setupArchive() {
 
 function doGet(event) {
   try {
-    const id = event && event.parameter && event.parameter.id;
-    if (id && !ARCHIVE_TEAMS.includes(id)) fail_('invalid', '프로젝트가 올바르지 않습니다.');
+    const { id, year, latest } = (event && event.parameter) || {};
     const values = PropertiesService.getScriptProperties().getProperties();
+    const archive = archive_(values, year, latest === '1');
+    if (id && !archive.teams.some(team => team.id === id)) fail_('invalid', '이 연도에서 팀을 찾을 수 없습니다.');
     const projects = {};
-    for (const teamId of id ? [id] : ARCHIVE_TEAMS) {
-      const record = recordFrom_(values[teamId]);
-      if (record.projectRevision) projects[teamId] = publicProject_(record, teamId, values);
+    for (const team of archive.teams) {
+      if (id && id !== team.id) continue;
+      const key = projectKey_(archive.year, team.id);
+      const record = recordFrom_(values[key]);
+      if (record.projectRevision) projects[team.id] = publicProject_(record, key, values);
     }
-    return json_({ ok: true, projects });
+    const selection = year !== undefined || latest === '1' ? archive : {};
+    return json_({ ok: true, ...selection, projects });
   } catch (error) {
     return errorResponse_(error);
   }
@@ -36,7 +43,9 @@ function doGet(event) {
 function doPost(event) {
   try {
     const body = event && event.postData && event.postData.contents;
-    if (typeof body !== 'string' || body.length > PROJECT_REQUEST_LIMIT * ARCHIVE_TEAMS.length) fail_('invalid', '요청 내용을 확인해 주세요.');
+    if (typeof body !== 'string' || body.length > PROJECT_REQUEST_LIMIT * MAX_CLASS_TEAMS * 2) {
+      fail_('invalid', '요청 내용을 확인해 주세요.');
+    }
     let request;
     try {
       request = JSON.parse(body);
@@ -62,33 +71,86 @@ function doPost(event) {
   }
 }
 
+function yearProperty_(year) {
+  return 'archive-year:' + year;
+}
+
+function projectKey_(year, id) {
+  return year === BASE_YEAR ? id : year + ':' + id;
+}
+
+function archive_(values, selection, latest = false) {
+  const years = Object.keys(values)
+    .map(key => /^archive-year:(\d{4})$/.exec(key))
+    .filter(Boolean)
+    .map(match => Number(match[1]));
+  years.push(BASE_YEAR);
+  years.sort((left, right) => right - left);
+  if (selection !== undefined && !/^\d{4}$/.test(String(selection))) {
+    fail_('invalid', '연도를 확인해 주세요.');
+  }
+  const year = selection === undefined ? (latest ? years[0] : BASE_YEAR) : Number(selection);
+  if (!years.includes(year)) fail_('invalid', '등록된 연도가 아닙니다.');
+  if (year === BASE_YEAR) return { year, years, teams: LEGACY_TEAMS.map(id => ({ id })) };
+
+  const { front, back } = JSON.parse(values[yearProperty_(year)]);
+  const teams = [];
+  for (const [section, count] of [['front', front], ['back', back]]) {
+    for (let number = 1; number <= count; number += 1) {
+      teams.push({ id: 'team-' + String(teams.length + 1).padStart(2, '0'), section, number });
+    }
+  }
+  return { year, years, teams };
+}
+
+function dashboard_(archive, values) {
+  const teams = archive.teams.map(team => {
+    const key = projectKey_(archive.year, team.id);
+    const record = recordFrom_(values[key]);
+    return {
+      ...team, title: record.project.title, githubUrl: record.githubUrl || '',
+      liveRevision: record.projectRevision, access: accessState_(record),
+      ...(record.projectRevision ? { project: publicProject_(record, key, values) } : {}),
+    };
+  });
+  return { ...archive, teams };
+}
+
+function createYear_(request, properties, values) {
+  const { year, front, back } = request;
+  if (!Number.isInteger(year) || year <= BASE_YEAR || year > 9999) {
+    fail_('invalid', '추가할 연도를 네 자리 숫자로 입력해 주세요.');
+  }
+  if (![front, back].every(count => Number.isInteger(count) && count >= 0 && count <= MAX_CLASS_TEAMS) || front + back === 0) {
+    fail_('invalid', '분반별 팀 수를 0~99팀 범위에서 입력해 주세요. 한 팀 이상이 필요합니다.');
+  }
+  const key = yearProperty_(year);
+  if (Object.prototype.hasOwnProperty.call(values, key)) fail_('conflict', '이미 등록된 연도입니다.');
+  saveEntries_(properties, values, { [key]: JSON.stringify({ front, back }) });
+  return dashboard_(archive_(values, year), values);
+}
+
 function dispatch_(request, properties) {
   if (!request || typeof request !== 'object') fail_('invalid', '요청 내용을 확인해 주세요.');
-  const adminCode = properties.getProperty(ADMIN_CODE_PROPERTY);
   if (typeof request.token !== 'string' || !/^(?:[a-f0-9]{64}|[a-f0-9]{48})$/.test(request.token)) {
     fail_('forbidden', '관리자 키 또는 이 팀의 편집 코드를 확인해 주세요.');
   }
+
+  const values = properties.getProperties();
+  const adminCode = values[ADMIN_CODE_PROPERTY];
   const admin = !!adminCode && equal_(adminCode, request.token);
-  if (request.action === 'dashboard') {
-    if (!admin) fail_('forbidden', '관리자 키가 올바르지 않습니다.');
-    const values = properties.getProperties();
-    return {
-      teams: ARCHIVE_TEAMS.map(id => {
-        const record = recordFrom_(values[id]);
-        return {
-          id, title: record.project.title, githubUrl: record.githubUrl || '',
-          liveRevision: record.projectRevision, access: accessState_(record),
-          ...(record.projectRevision ? { project: publicProject_(record, id, values) } : {}),
-        };
-      }),
-    };
+  if (['dashboard', 'createYear', 'projectBatch'].includes(request.action) && !admin) {
+    fail_('forbidden', '관리자 키가 올바르지 않습니다.');
   }
-  if (request.action === 'projectBatch') {
-    if (!admin) fail_('forbidden', '관리자만 여러 팀의 정보를 저장할 수 있습니다.');
-    return saveProjects_(properties, request.changes);
-  }
-  if (!ARCHIVE_TEAMS.includes(request.id)) fail_('invalid', '프로젝트가 올바르지 않습니다.');
-  const record = recordFrom_(properties.getProperty(request.id));
+  if (request.action === 'createYear') return createYear_(request, properties, values);
+
+  const archive = archive_(values, request.year, request.action === 'dashboard' && request.latest === true);
+  if (request.action === 'dashboard') return dashboard_(archive, values);
+  if (request.action === 'projectBatch') return saveProjects_(properties, values, archive, request.changes);
+
+  if (!archive.teams.some(team => team.id === request.id)) fail_('invalid', '이 연도에서 팀을 찾을 수 없습니다.');
+  const key = projectKey_(archive.year, request.id);
+  const record = recordFrom_(values[key]);
   const editor = !admin && teamEditingOpen_(record) && /^[a-f0-9]{48}$/.test(request.token)
     && equal_(record.editHash, hash_(request.token));
   if (!admin && !editor) fail_('forbidden', '이 팀의 편집 코드가 올바르지 않거나 만료되었습니다.');
@@ -108,47 +170,46 @@ function dispatch_(request, properties) {
     record.editingEnabled = request.enabled;
     record.editHash = request.enabled ? hash_(request.code) : '';
     record.accessRevision += 1;
-    saveRecord_(properties, request.id, record);
+    saveEntries_(properties, values, recordEntries_(key, record, null));
     return { access: accessState_(record) };
   }
 
   if (!['project', 'githubSubmission'].includes(request.action)) fail_('invalid', '지원하지 않는 요청입니다.');
   if (request.action === 'githubSubmission' && !admin) fail_('forbidden', '관리자만 대시보드에서 주소를 변경할 수 있습니다.');
   const coverChange = updateProject_(record, request);
-  saveRecord_(properties, request.id, record, coverChange);
+  saveEntries_(properties, values, recordEntries_(key, record, coverChange));
   if (request.action === 'githubSubmission') {
     return { project: { githubSubmitted: !!record.githubUrl, revision: record.projectRevision }, githubUrl: record.githubUrl };
   }
-  const values = record.coverParts ? properties.getProperties() : {};
-  return { project: publicProject_(record, request.id, values), githubUrl: record.githubUrl || '' };
+  return { project: publicProject_(record, key, values), githubUrl: record.githubUrl || '' };
 }
 
-function saveProjects_(properties, changes) {
-  if (!Array.isArray(changes) || changes.length < 1 || changes.length > ARCHIVE_TEAMS.length) {
+function saveProjects_(properties, values, archive, changes) {
+  if (!Array.isArray(changes) || changes.length < 1 || changes.length > archive.teams.length) {
     fail_('invalid', '저장할 팀을 확인해 주세요.');
   }
-  const values = properties.getProperties();
+  const ids = new Set(archive.teams.map(team => team.id));
   const pending = {};
   const records = new Map();
   for (const change of changes) {
-    if (!change || !ARCHIVE_TEAMS.includes(change.id) || records.has(change.id)
+    if (!change || !ids.has(change.id) || records.has(change.id)
       || !['project', 'githubSubmission'].includes(change.action)) {
       fail_('invalid', '저장할 팀 정보를 확인해 주세요.');
     }
-    const record = recordFrom_(values[change.id]);
+    const key = projectKey_(archive.year, change.id);
+    const record = recordFrom_(values[key]);
     try {
       const coverChange = updateProject_(record, change);
-      Object.assign(pending, recordEntries_(change.id, record, coverChange));
+      Object.assign(pending, recordEntries_(key, record, coverChange));
     } catch (error) {
       error.archiveTeamId = change.id;
       throw error;
     }
     records.set(change.id, record);
   }
-  properties.setProperties(pending);
-  Object.assign(values, pending);
+  saveEntries_(properties, values, pending);
   const projects = [...records].map(([id, record]) => ({
-    id, project: publicProject_(record, id, values), githubUrl: record.githubUrl || '',
+    id, project: publicProject_(record, projectKey_(archive.year, id), values), githubUrl: record.githubUrl || '',
   }));
   return { projects };
 }
@@ -260,8 +321,18 @@ function coverKey_(id, index) {
   return 'cover:' + id + ':' + index;
 }
 
-function saveRecord_(properties, id, record, coverChange = null) {
-  properties.setProperties(recordEntries_(id, record, coverChange));
+function saveEntries_(properties, values, entries) {
+  const updated = { ...values, ...entries };
+  const stored = Object.entries(updated).flat().join('');
+  const capacityMessage = '아카이브 저장 공간이 부족합니다. 관리자에게 문의해 주세요.';
+  if (Utilities.newBlob(stored).getBytes().length > PROPERTY_STORAGE_LIMIT) fail_('capacity', capacityMessage);
+  try {
+    properties.setProperties(entries);
+  } catch (error) {
+    if (/storage quota/i.test(String(error))) fail_('capacity', capacityMessage);
+    throw error;
+  }
+  Object.assign(values, entries);
 }
 
 function recordEntries_(id, record, coverChange) {

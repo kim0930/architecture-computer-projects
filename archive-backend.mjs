@@ -3,7 +3,7 @@ import { archiveEndpoint } from './backend-config.mjs'
 export async function connectArchive() {
   if (!archiveEndpoint) return null
 
-  async function api(payload, id) {
+  async function api(payload, query = {}) {
     const options = {
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
@@ -19,7 +19,7 @@ export async function connectArchive() {
     let data
     try {
       const url = new URL(archiveEndpoint)
-      if (id) url.searchParams.set('id', id)
+      for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value)
       response = await fetch(url, options)
       if (!response.ok) throw new Error('Request failed')
       data = await response.json()
@@ -31,27 +31,30 @@ export async function connectArchive() {
   }
 
   return {
-    async readProjects() {
-      return new Map(Object.entries((await api()).projects))
+    async readArchive(year, id) {
+      const query = year === undefined ? { latest: '1' } : { year }
+      if (id) query.id = id
+      return api(null, query)
     },
-    async readProject(id) {
-      return (await api(null, id)).projects[id]
+    async readDashboard(token, year) {
+      return api({ action: 'dashboard', token, year, latest: year === undefined })
     },
-    async readDashboard(token) {
-      return (await api({ action: 'dashboard', token })).teams
+    async createYear(token, year, front, back) {
+      return api({ action: 'createYear', token, year, front, back })
     },
-    async getSession(id, token) {
-      const { role, access, githubUrl } = await api({ action: 'session', id, token })
+    async getSession({ id, year }, token) {
+      const { role, access, githubUrl } = await api({ action: 'session', id, year, token })
       return { role, access, githubUrl }
     },
-    async saveAccess(id, token, revision, enabled, code) {
-      return (await api({ action: 'access', id, token, revision, enabled, code })).access
+    async saveAccess({ id, year }, token, revision, enabled, code) {
+      return (await api({ action: 'access', id, year, token, revision, enabled, code })).access
     },
-    async saveProjects(token, changes) {
-      return (await api({ action: 'projectBatch', token, changes })).projects
+    async saveProjects(year, token, changes) {
+      return (await api({ action: 'projectBatch', year, token, changes })).projects
     },
     async saveProject(team, token, action, fields) {
-      const { project, githubUrl } = await api({ action, id: team.id, token, revision: team.liveRevision ?? 0, fields })
+      const { id, year, liveRevision = 0 } = team
+      const { project, githubUrl } = await api({ action, id, year, token, revision: liveRevision, fields })
       return { ...project, githubUrl }
     },
   }
