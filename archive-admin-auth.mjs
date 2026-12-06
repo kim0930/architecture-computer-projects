@@ -19,8 +19,21 @@ async function deriveToken(password, salt) {
 }
 
 export async function prepareAdminToken(backend, credential) {
-  const salt = await backend.readAdminSalt()
-  return salt ? deriveToken(credential, salt) : credential.trim().toLowerCase()
+  const { salt, imported } = await backend.readAdminConfig()
+  if (salt) return deriveToken(credential, salt)
+  if (!imported) return credential.trim().toLowerCase()
+
+  const upgraded = await makeAdminCredential(credential, credential)
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(credential))
+  try {
+    await backend.rotateAdminPassword(encodeHex(new Uint8Array(digest)), upgraded.nextToken, upgraded.salt)
+    return upgraded.nextToken
+  } catch (error) {
+    if (error.code !== 'forbidden' && error.code !== 'unavailable') throw error
+    const current = await backend.readAdminConfig()
+    if (current.salt) return deriveToken(credential, current.salt)
+    throw error
+  }
 }
 
 export async function makeAdminCredential(password, confirmation) {

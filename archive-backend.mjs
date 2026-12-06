@@ -40,8 +40,9 @@ export async function connectArchive() {
       const { activity, already } = await api({ action, id, year, token, comment })
       return { activity, already }
     },
-    async readAdminSalt() {
-      return (await api(null, { adminPassword: '1' })).salt
+    async readAdminConfig() {
+      const { salt, imported = false } = await api(null, { adminPassword: '1' })
+      return { salt, imported }
     },
     async rotateAdminPassword(token, nextToken, salt) {
       await api({ action: 'rotateAdminPassword', token, nextToken, salt })

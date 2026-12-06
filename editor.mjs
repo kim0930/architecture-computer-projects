@@ -1,9 +1,9 @@
-import { GITHUB_URL_MAX, LIMITS, coverSource } from './project-rules.mjs?v=2026-20'
-import { mergeProject, projectFields } from './project-data.mjs?v=2026-20'
-import { compressCover } from './cover-image.mjs?v=2026-20'
-import { adminHref, BASE_YEAR } from './archive-years.mjs?v=2026-20'
-import { openTeamCode, sealTeamCode, TEAM_CODE_FORMAT, updateTeamAccess } from './archive-team-codes.mjs?v=2026-20'
-import { ADMIN_PASSWORD_MAX, prepareAdminToken } from './archive-admin-auth.mjs?v=2026-20'
+import { GITHUB_URL_MAX, LIMITS, coverSource } from './project-rules.mjs?v=2026-21'
+import { mergeProject, projectFields } from './project-data.mjs?v=2026-21'
+import { compressCover } from './cover-image.mjs?v=2026-21'
+import { adminHref, BASE_YEAR } from './archive-years.mjs?v=2026-21'
+import { openTeamCode, sealTeamCode, TEAM_CODE_FORMAT, updateTeamAccess } from './archive-team-codes.mjs?v=2026-21'
+import { ADMIN_PASSWORD_MAX, prepareAdminToken } from './archive-admin-auth.mjs?v=2026-21'
 
 export const ADMIN_SESSION_KEY = 'architectureArchive:admin'
 

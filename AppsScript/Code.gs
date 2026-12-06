@@ -17,13 +17,25 @@ const PROJECT_ACTIONS = ['project', 'githubSubmission', 'submissions'];
 const COMMENT_LIMIT = 300;
 const JUNIOR_MESSAGE_LIMIT = 500;
 
+function newAdminKey_() {
+  return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+}
+
+function legacyAdminKey_(value) {
+  return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+}
+
+function importedPassword_(value) {
+  return typeof value === 'string' && value.length >= 8 && value.length <= 128 && !!value.trim() && !legacyAdminKey_(value);
+}
+
 function setupArchive() {
   const properties = PropertiesService.getScriptProperties();
   const lock = LockService.getScriptLock();
   lock.waitLock(5000);
   try {
     if (!properties.getProperty(ADMIN_CODE_PROPERTY) && !properties.getProperty(ADMIN_HASH_PROPERTY)) {
-      properties.setProperty(ADMIN_CODE_PROPERTY, (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''));
+      properties.setProperty(ADMIN_CODE_PROPERTY, newAdminKey_());
     }
   } finally {
     lock.releaseLock();
@@ -34,8 +46,12 @@ function doGet(event) {
   try {
     const { id, year, latest, detail, adminPassword } = (event && event.parameter) || {};
     const properties = PropertiesService.getScriptProperties();
-    if (adminPassword === '1') return json_({ ok: true, salt: properties.getProperty(ADMIN_SALT_PROPERTY) || '' });
     const values = properties.getProperties();
+    if (adminPassword === '1') {
+      const salt = values[ADMIN_SALT_PROPERTY] || '';
+      const imported = !salt && importedPassword_(values[ADMIN_CODE_PROPERTY]);
+      return json_({ ok: true, salt, ...(imported ? { imported: true } : {}) });
+    }
     const archive = archive_(values, year, latest === '1');
     if (id && !archive.teams.some(team => team.id === id)) fail_('invalid', '이 연도에서 팀을 찾을 수 없습니다.');
     const projects = {};
@@ -152,7 +168,8 @@ function rotateAdminPassword_(request, properties, values) {
     fail_('invalid', '새 관리자 비밀번호를 다시 입력해 주세요.');
   }
   // Keep the original encryption key for previously issued team codes.
-  const vaultKey = values[ADMIN_VAULT_PROPERTY] || values[ADMIN_CODE_PROPERTY];
+  const originalKey = values[ADMIN_CODE_PROPERTY];
+  const vaultKey = values[ADMIN_VAULT_PROPERTY] || (legacyAdminKey_(originalKey) ? originalKey : newAdminKey_());
   saveEntries_(properties, values, {
     [ADMIN_VAULT_PROPERTY]: vaultKey,
     [ADMIN_HASH_PROPERTY]: hash_(nextToken),
@@ -173,7 +190,7 @@ function dispatch_(request, properties) {
   const adminCode = values[ADMIN_CODE_PROPERTY];
   const admin = request.token.length === 64 && (adminHash
     ? equal_(adminHash, hash_(request.token))
-    : !!adminCode && equal_(adminCode, request.token));
+    : !!adminCode && equal_(importedPassword_(adminCode) ? hash_(adminCode) : adminCode, request.token));
   if (ADMIN_ACTIONS.includes(request.action) && !admin) {
     fail_('forbidden', '관리자 비밀번호가 올바르지 않습니다.');
   }

@@ -1,11 +1,11 @@
-import { connectArchive } from './archive-backend.mjs?v=2026-20'
-import { ADMIN_SESSION_KEY, keepEditToken, readEditToken, showTeamCode, revealTeamCode, projectInputs } from './editor.mjs?v=2026-20'
-import { GITHUB_URL_MAX, LIMITS, projectUrl } from './project-rules.mjs?v=2026-20'
-import { mergeProject, projectFields, submissionFields } from './project-data.mjs?v=2026-20'
-import { adminHref, archiveHref, BASE_YEAR, teamHref, yearOptions, yearTeams } from './archive-years.mjs?v=2026-20'
-import { updateTeamAccess } from './archive-team-codes.mjs?v=2026-20'
-import { ADMIN_PASSWORD_MIN, ADMIN_PASSWORD_MAX, makeAdminCredential, prepareAdminToken } from './archive-admin-auth.mjs?v=2026-20'
-import { activityDate } from './engagement.mjs?v=2026-20'
+import { connectArchive } from './archive-backend.mjs?v=2026-21'
+import { ADMIN_SESSION_KEY, keepEditToken, readEditToken, showTeamCode, revealTeamCode, projectInputs } from './editor.mjs?v=2026-21'
+import { GITHUB_URL_MAX, LIMITS, projectUrl } from './project-rules.mjs?v=2026-21'
+import { mergeProject, projectFields, submissionFields } from './project-data.mjs?v=2026-21'
+import { adminHref, archiveHref, BASE_YEAR, teamHref, yearOptions, yearTeams } from './archive-years.mjs?v=2026-21'
+import { updateTeamAccess } from './archive-team-codes.mjs?v=2026-21'
+import { ADMIN_PASSWORD_MIN, ADMIN_PASSWORD_MAX, makeAdminCredential, prepareAdminToken } from './archive-admin-auth.mjs?v=2026-21'
+import { activityDate } from './engagement.mjs?v=2026-21'
 
 const content = document.querySelector('#admin-content')
 const logout = document.querySelector('#admin-logout')
@@ -605,7 +605,7 @@ function loginForm(login, message = '') {
 }
 
 async function start() {
-  const [backend, response] = await Promise.all([connectArchive(), fetch('projects.json?v=2026-20', { cache: 'no-cache' })])
+  const [backend, response] = await Promise.all([connectArchive(), fetch('projects.json?v=2026-21', { cache: 'no-cache' })])
   if (!backend || !response.ok) throw new Error('관리자 화면을 불러올 수 없습니다. 새로고침해 주세요.')
   const { teams: baseline } = await response.json()
   const login = async (token, notice = '') => {

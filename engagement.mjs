@@ -1,5 +1,5 @@
-import { LIMITS } from './project-rules.mjs?v=2026-20'
-import { TEAM_CODE_FORMAT } from './archive-team-codes.mjs?v=2026-20'
+import { LIMITS } from './project-rules.mjs?v=2026-21'
+import { TEAM_CODE_FORMAT } from './archive-team-codes.mjs?v=2026-21'
 
 const dateLabel = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeZone: 'Asia/Seoul' })
 

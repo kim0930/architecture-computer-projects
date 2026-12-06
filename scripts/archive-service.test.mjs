@@ -570,7 +570,7 @@ test('admin password rotation revokes old login keys and preserves existing and 
   assert.equal(site.post({ action: 'access', revision: 0, enabled: true, code: teamCode, codeBox: oldBox }).ok, true)
   const params = { parameter: { adminPassword: '1' } }
   const backend = {
-    readAdminSalt: async () => site.get(params).salt,
+    readAdminConfig: async () => site.get(params),
     readVaultKey: async token => site.post({ action: 'adminVault' }, token).vaultKey,
     saveAccess: async (team, token, revision, enabled, code, codeBox) => (
       site.post({ action: 'access', ...team, revision, enabled, code, codeBox }, token).access
@@ -617,4 +617,43 @@ test('admin password rotation revokes old login keys and preserves existing and 
   assert.equal(site.post(read, nextToken).code, 'forbidden')
   assert.equal(site.post({ action: 'adminVault' }, second.nextToken).vaultKey, vaultKey)
   assert.equal(site.post(read, second.nextToken).codeBox, oldBox)
+})
+
+test('a password already entered in Script Properties is accepted and secured on first login', async () => {
+  const site = fixture()
+  const team = { id, year: 2026 }
+  const box = await sealTeamCode(team, site.admin, 1, teamCode)
+  site.post({ action: 'access', revision: 0, enabled: true, code: teamCode, codeBox: box })
+  const password = 'Imported-' + randomUUID()
+  site.store.set('ARCHIVE_ADMIN_CODE', password)
+  const params = { parameter: { adminPassword: '1' } }
+  const backend = {
+    readAdminConfig: async () => site.get(params),
+    rotateAdminPassword: async (token, nextToken, salt) => {
+      const result = site.post({ action: 'rotateAdminPassword', nextToken, salt }, token)
+      if (!result.ok) throw Object.assign(new Error(result.message), { code: result.code })
+    },
+  }
+
+  assert.deepEqual(site.get(params), { ok: true, salt: '', imported: true })
+  assert.equal(site.post({ action: 'dashboard' }).code, 'forbidden')
+  await assert.rejects(prepareAdminToken(backend, 'Wrong-' + randomUUID()), { code: 'forbidden' })
+  assert.equal(site.get(params).imported, true)
+
+  const token = await prepareAdminToken(backend, password)
+  assert.equal(site.post({ action: 'dashboard' }, token).ok, true)
+  assert.equal(site.post({ action: 'session' }, teamCode).role, 'editor')
+  assert.equal(await prepareAdminToken(backend, password), token)
+  assert.equal(site.get(params).imported, undefined)
+  assert.equal(site.store.get('ARCHIVE_ADMIN_CODE'), '')
+  assert.ok(![...site.store.values()].some(value => value.includes(password)))
+  const { vaultKey } = site.post({ action: 'adminVault' }, token)
+  assert.match(vaultKey, /^[a-f0-9]{64}$/)
+  assert.notEqual(vaultKey, site.admin)
+  assert.equal(site.post({ action: 'editCode', revision: 1 }, token).codeBox, box)
+  await assert.rejects(openTeamCode(team, vaultKey, 1, box))
+  const registeredBox = await sealTeamCode(team, vaultKey, 1, teamCode)
+  assert.equal(site.post({ action: 'registerEditCode', revision: 1, code: teamCode, codeBox: registeredBox }, token).ok, true)
+  const reopened = site.post({ action: 'editCode', revision: 1 }, token)
+  assert.equal(await openTeamCode(team, reopened.vaultKey, 1, reopened.codeBox), teamCode)
 })
