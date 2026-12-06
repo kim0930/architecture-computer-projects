@@ -8,6 +8,7 @@ const ADMIN_VAULT_PROPERTY = 'ARCHIVE_ADMIN_VAULT_KEY';
 const ADMIN_ACTIONS = [
   'dashboard', 'createYear', 'projectBatch', 'access', 'editCode', 'registerEditCode',
   'adminComments', 'deleteComment', 'adminVault', 'rotateAdminPassword',
+  'accessBatch', 'editCodeList',
 ];
 const COVER_CHUNK_SIZE = 6000;
 const COVER_CHUNKS = 3;
@@ -83,11 +84,13 @@ function doPost(event) {
     } catch {
       fail_('invalid', '요청 내용을 읽을 수 없습니다.');
     }
-    if (request && request.action !== 'projectBatch' && body.length > PROJECT_REQUEST_LIMIT) {
+    const action = request?.action;
+    const limit = action === 'accessBatch' ? MAX_CLASS_TEAMS * 2 * 320 : PROJECT_REQUEST_LIMIT;
+    if (action !== 'projectBatch' && body.length > limit) {
       fail_('invalid', '요청 내용을 확인해 주세요.');
     }
     const properties = PropertiesService.getScriptProperties();
-    if (request && ['session', 'dashboard', 'editCode', 'adminComments', 'adminVault'].includes(request.action)) {
+    if (['session', 'dashboard', 'editCode', 'adminComments', 'adminVault', 'editCodeList'].includes(action)) {
       return json_({ ok: true, ...dispatch_(request, properties) });
     }
     const lock = LockService.getScriptLock();
@@ -147,12 +150,16 @@ function dashboard_(archive, values) {
   return { ...archive, teams, activity: projectActivity_(archive.year, values) };
 }
 
+function validRoster_(front, back) {
+  return [front, back].every(count => Number.isInteger(count) && count >= 0 && count <= MAX_CLASS_TEAMS) && front + back > 0;
+}
+
 function createYear_(request, properties, values) {
   const { year, front, back } = request;
   if (!Number.isInteger(year) || year <= BASE_YEAR || year > 9999) {
     fail_('invalid', '추가할 연도를 네 자리 숫자로 입력해 주세요.');
   }
-  if (![front, back].every(count => Number.isInteger(count) && count >= 0 && count <= MAX_CLASS_TEAMS) || front + back === 0) {
+  if (!validRoster_(front, back)) {
     fail_('invalid', '분반별 팀 수를 0~99팀 범위에서 입력해 주세요. 한 팀 이상이 필요합니다.');
   }
   const key = yearProperty_(year);
@@ -201,6 +208,8 @@ function dispatch_(request, properties) {
   const archive = archive_(values, request.year, request.action === 'dashboard' && request.latest === true);
   if (request.action === 'dashboard') return dashboard_(archive, values);
   if (request.action === 'projectBatch') return saveProjects_(properties, values, archive, request.changes);
+  if (request.action === 'accessBatch') return openTeams_(request, archive, properties, values);
+  if (request.action === 'editCodeList') return teamCodeList_(archive, values);
 
   if (!archive.teams.some(team => team.id === request.id)) fail_('invalid', '이 연도에서 팀을 찾을 수 없습니다.');
   if (request.action === 'adminComments') return { activity: projectActivity_(archive.year, values, request.id, true) };
@@ -244,11 +253,7 @@ function dispatch_(request, properties) {
     if (request.enabled && (typeof request.code !== 'string' || !/^[a-f0-9]{48}$/.test(request.code))) {
       fail_('invalid', '최신 페이지에서 새 팀 편집 코드를 발급해 주세요.');
     }
-    record.editingEnabled = request.enabled;
-    record.editHash = request.enabled ? hash_(request.code) : '';
-    if (request.enabled && request.codeBox !== undefined) record.editCodeBox = editCodeBox_(request.codeBox);
-    else delete record.editCodeBox;
-    record.accessRevision += 1;
+    setTeamAccess_(record, request.enabled, request.code, request.codeBox);
     saveEntries_(properties, values, recordEntries_(key, record, null));
     return { access: accessState_(record) };
   }
@@ -264,6 +269,52 @@ function dispatch_(request, properties) {
     project.projectUrl = record.project.projectUrl;
   }
   return { project, ...submissionLinks_(record) };
+}
+
+function setTeamAccess_(record, enabled, code, codeBox) {
+  record.editingEnabled = enabled;
+  record.editHash = enabled ? hash_(code) : '';
+  if (enabled && codeBox !== undefined) record.editCodeBox = editCodeBox_(codeBox);
+  else delete record.editCodeBox;
+  record.accessRevision += 1;
+}
+
+function openTeams_(request, archive, properties, values) {
+  const { changes } = request;
+  if (!Array.isArray(changes) || changes.length < 1 || changes.length > archive.teams.length) {
+    fail_('invalid', '편집을 열 팀을 확인해 주세요.');
+  }
+  const teamIds = new Set(archive.teams.map(team => team.id));
+  const seen = new Set();
+  const entries = {};
+  const accesses = [];
+  for (const change of changes) {
+    if (!change || !teamIds.has(change.id) || seen.has(change.id)
+      || typeof change.code !== 'string' || !/^[a-f0-9]{48}$/.test(change.code) || typeof change.codeBox !== 'string') {
+      fail_('invalid', '일괄 발급할 팀 편집 코드를 확인해 주세요.');
+    }
+    const { id, revision, code, codeBox } = change;
+    const key = projectKey_(archive.year, id);
+    const record = recordFrom_(values[key]);
+    if (revision !== record.accessRevision || teamEditingOpen_(record)) {
+      fail_('conflict', '팀 권한이 먼저 변경되었습니다. 새로고침한 뒤 다시 시도해 주세요.');
+    }
+    seen.add(id);
+    setTeamAccess_(record, true, code, codeBox);
+    Object.assign(entries, recordEntries_(key, record, null));
+    accesses.push({ id, access: accessState_(record) });
+  }
+  saveEntries_(properties, values, entries);
+  return { accesses };
+}
+
+function teamCodeList_(archive, values) {
+  const codes = archive.teams.map(({ id }) => {
+    const record = recordFrom_(values[projectKey_(archive.year, id)]);
+    const { enabled, revision } = accessState_(record);
+    return { id, enabled, revision, codeBox: enabled ? record.editCodeBox || '' : '' };
+  });
+  return { codes, vaultKey: values[ADMIN_VAULT_PROPERTY] || '' };
 }
 
 function reactionActor_(years, values, token) {
@@ -401,11 +452,7 @@ function updateProject_(record, request) {
     if (Object.prototype.hasOwnProperty.call(fields, 'messageToJuniors')) {
       record.project.messageToJuniors = text_(fields.messageToJuniors, JUNIOR_MESSAGE_LIMIT);
     }
-    const members = text_(fields.members, 1420);
-    if (members && (members.split('\n').length > 20 || members.split('\n').some(name => !name || name.length > 70))) {
-      fail_('invalid', '팀 구성원은 이름당 70자, 최대 20명까지 입력할 수 있습니다.');
-    }
-    record.project.members = members;
+    record.project.members = members_(fields.members);
     if (Object.prototype.hasOwnProperty.call(fields, 'coverImage')) {
       coverChange = coverImage_(fields.coverImage);
       record.project.imageUrl = '';
@@ -416,6 +463,14 @@ function updateProject_(record, request) {
   }
   record.projectRevision += 1;
   return coverChange;
+}
+
+function members_(value) {
+  const members = text_(value, 1420);
+  if (members && (members.split('\n').length > 20 || members.split('\n').some(name => !name || name.length > 70))) {
+    fail_('invalid', '팀 구성원은 이름당 70자, 최대 20명까지 입력할 수 있습니다.');
+  }
+  return members;
 }
 
 function text_(value, limit, required) {
@@ -516,7 +571,7 @@ function saveEntries_(properties, values, entries) {
   const capacityMessage = '아카이브 저장 공간이 부족합니다. 관리자에게 문의해 주세요.';
   if (Utilities.newBlob(stored).getBytes().length > PROPERTY_STORAGE_LIMIT) fail_('capacity', capacityMessage);
   try {
-    properties.setProperties(entries);
+    properties.setProperties(entries, false);
   } catch (error) {
     if (/storage quota/i.test(String(error))) fail_('capacity', capacityMessage);
     throw error;

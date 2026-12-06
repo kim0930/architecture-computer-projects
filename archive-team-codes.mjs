@@ -42,13 +42,38 @@ export async function openTeamCode(team, token, revision, box) {
   return encodeHex(new Uint8Array(await crypto.subtle.decrypt(options, key, decodeHex(match[2]))))
 }
 
+async function issueTeamCode(team, vaultKey, revision) {
+  const code = encodeHex(crypto.getRandomValues(new Uint8Array(24)))
+  return { code, codeBox: await sealTeamCode(team, vaultKey, revision + 1, code) }
+}
+
 export async function updateTeamAccess(backend, team, token, revision, enabled) {
-  const code = enabled ? encodeHex(crypto.getRandomValues(new Uint8Array(24))) : ''
-  let box
-  if (enabled) {
-    const vaultKey = await backend.readVaultKey(token) || token
-    box = await sealTeamCode(team, vaultKey, revision + 1, code)
-  }
-  const access = await backend.saveAccess(team, token, revision, enabled, code, box)
+  const { code, codeBox } = enabled
+    ? await issueTeamCode(team, await backend.readVaultKey(token) || token, revision)
+    : { code: '' }
+  const access = await backend.saveAccess(team, token, revision, enabled, code, codeBox)
   return { access, code }
+}
+
+export async function openClosedTeams(backend, teams, token, year) {
+  const vaultKey = await backend.readVaultKey(token) || token
+  const changes = await Promise.all(teams.map(async team => ({
+    id: team.id,
+    revision: team.access.revision,
+    ...await issueTeamCode(team, vaultKey, team.access.revision),
+  })))
+  return backend.openTeams(token, year, changes)
+}
+
+export async function readIssuedTeamCodes(backend, token, year) {
+  const { codes, vaultKey } = await backend.readEditCodes(token, year)
+  return Promise.all(codes.map(async ({ id, enabled, revision, codeBox }) => {
+    if (!enabled || !codeBox) return { id, enabled, code: '' }
+    try {
+      const code = await openTeamCode({ id, year }, vaultKey || token, revision, codeBox)
+      return { id, enabled, code }
+    } catch {
+      return { id, enabled, code: '' }
+    }
+  }))
 }

@@ -1,13 +1,13 @@
-import { projectControls } from './editor.mjs?v=2026-21';
-import { coverSource, projectUrl } from './project-rules.mjs?v=2026-21';
-import { mergeProject } from './project-data.mjs?v=2026-21';
-import { connectArchive } from './archive-backend.mjs?v=2026-21';
-import { adminHref, archiveHref, BASE_YEAR, teamHref, yearOptions, yearTeams } from './archive-years.mjs?v=2026-21';
-import { teamEngagement } from './engagement.mjs?v=2026-21';
+import { projectControls } from './editor.mjs?v=2026-22';
+import { coverSource, projectUrl } from './project-rules.mjs?v=2026-22';
+import { mergeProject } from './project-data.mjs?v=2026-22';
+import { connectArchive } from './archive-backend.mjs?v=2026-22';
+import { adminHref, archiveHref, BASE_YEAR, teamHref, yearOptions, yearTeams } from './archive-years.mjs?v=2026-22';
+import { teamEngagement } from './engagement.mjs?v=2026-22';
 
 async function renderArchive() {
   'use strict';
-  const response = await fetch('./projects.json?v=2026-21', { cache: 'no-cache' });
+  const response = await fetch('./projects.json?v=2026-22', { cache: 'no-cache' });
   if (!response.ok) throw new Error('Could not load projects.json');
   const { course, teams: baseline } = await response.json();
   const classNames = { front: '앞반', back: '뒷반' };

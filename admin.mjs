@@ -1,11 +1,11 @@
-import { connectArchive } from './archive-backend.mjs?v=2026-21'
-import { ADMIN_SESSION_KEY, keepEditToken, readEditToken, showTeamCode, revealTeamCode, projectInputs } from './editor.mjs?v=2026-21'
-import { GITHUB_URL_MAX, LIMITS, projectUrl } from './project-rules.mjs?v=2026-21'
-import { mergeProject, projectFields, submissionFields } from './project-data.mjs?v=2026-21'
-import { adminHref, archiveHref, BASE_YEAR, teamHref, yearOptions, yearTeams } from './archive-years.mjs?v=2026-21'
-import { updateTeamAccess } from './archive-team-codes.mjs?v=2026-21'
-import { ADMIN_PASSWORD_MIN, ADMIN_PASSWORD_MAX, makeAdminCredential, prepareAdminToken } from './archive-admin-auth.mjs?v=2026-21'
-import { activityDate } from './engagement.mjs?v=2026-21'
+import { connectArchive } from './archive-backend.mjs?v=2026-22'
+import { ADMIN_SESSION_KEY, keepEditToken, readEditToken, showTeamCode, revealTeamCode, projectInputs } from './editor.mjs?v=2026-22'
+import { GITHUB_URL_MAX, LIMITS, projectUrl } from './project-rules.mjs?v=2026-22'
+import { mergeProject, projectFields, submissionFields } from './project-data.mjs?v=2026-22'
+import { adminHref, archiveHref, BASE_YEAR, teamHref, yearOptions, yearTeams } from './archive-years.mjs?v=2026-22'
+import { openClosedTeams, readIssuedTeamCodes, updateTeamAccess } from './archive-team-codes.mjs?v=2026-22'
+import { ADMIN_PASSWORD_MIN, ADMIN_PASSWORD_MAX, makeAdminCredential, prepareAdminToken } from './archive-admin-auth.mjs?v=2026-22'
+import { activityDate } from './engagement.mjs?v=2026-22'
 
 const content = document.querySelector('#admin-content')
 const logout = document.querySelector('#admin-logout')
@@ -122,7 +122,7 @@ function commentsControl(team, label, backend, token, runUpdate) {
   }
 }
 
-function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
+function renderRow(team, backend, token, onChange, runUpdate, saveBatch, onAccessChange) {
   const label = `${groups[team.section]} ${team.number}팀`
   const row = el('tr')
   const heading = el('th')
@@ -283,9 +283,8 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
       try {
         const replaced = team.access.enabled
         const { access, code } = await updateTeamAccess(backend, team, token, team.access.revision, enabled)
-        team.access = access
-        codePanel.replaceChildren()
-        updateAccess()
+        applyAccess(access)
+        onAccessChange()
         if (enabled) {
           status.textContent = replaced ? '편집 코드를 재발급했습니다. 기존 코드는 만료되었습니다.' : '편집을 열고 코드를 발급했습니다.'
           showTeamCode(el, codePanel, code, status)
@@ -317,8 +316,15 @@ function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
     })
   }
 
+  function applyAccess(access) {
+    team.access = access
+    codePanel.replaceChildren()
+    updateAccess()
+  }
+
   const controller = {
-    id: team.id, label, nodes: [row, responseRow, comments.row, projectRow], dirty, expanded, setExpanded, updateControls, prepare, apply,
+    id: team.id, label, nodes: [row, responseRow, comments.row, projectRow],
+    dirty, expanded, setExpanded, updateControls, prepare, apply, applyAccess,
   }
   updateAccess()
   open.addEventListener('click', () => void saveAccess(true))
@@ -439,6 +445,76 @@ function dashboard(teams, archive, backend, token, showArchive, changePassword, 
   toolbar.append(summary, actions, status)
 
   const rows = []
+  const codeTools = el('section', 'dashboard-tool-panel dashboard-code-tools')
+  codeTools.setAttribute('aria-label', '팀 편집 코드 일괄 관리')
+  const codeActions = el('div', 'form-actions')
+  const openAll = el('button', 'project-action secondary', '모든 팀 편집 열기')
+  const showCodes = el('button', 'project-action secondary', '편집 코드 한 번에 보기')
+  openAll.type = showCodes.type = 'button'
+  showCodes.setAttribute('aria-controls', 'dashboard-issued-codes')
+  showCodes.setAttribute('aria-expanded', 'false')
+  const codeStatus = el('p', 'request-status')
+  codeStatus.setAttribute('role', 'status')
+  const allCodes = el('ul', 'dashboard-code-list')
+  allCodes.id = 'dashboard-issued-codes'
+  allCodes.hidden = true
+  codeActions.append(openAll, showCodes)
+  codeTools.append(codeActions, codeStatus, allCodes)
+
+  function hideCodes() {
+    allCodes.hidden = true
+    allCodes.replaceChildren()
+    showCodes.setAttribute('aria-expanded', 'false')
+    showCodes.textContent = '편집 코드 한 번에 보기'
+  }
+
+  openAll.addEventListener('click', () => {
+    const closed = teams.filter(team => !team.access.enabled)
+    if (!closed.length || !window.confirm(`${archive.year}년도 닫힌 ${closed.length}팀의 편집을 열고 코드를 발급할까요?`)) return
+    void runUpdate(async () => {
+      codeStatus.textContent = '팀 편집 코드를 발급하는 중…'
+      try {
+        const updated = await openClosedTeams(backend, closed, token, archive.year)
+        const access = new Map(updated.map(entry => [entry.id, entry.access]))
+        for (const row of rows) {
+          if (access.has(row.id)) row.applyAccess(access.get(row.id))
+        }
+        hideCodes()
+        codeStatus.textContent = `${updated.length}팀의 편집을 열고 코드를 발급했습니다.`
+      } catch (error) {
+        codeStatus.textContent = error.message
+      }
+    })
+  })
+
+  showCodes.addEventListener('click', () => {
+    if (!allCodes.hidden) {
+      hideCodes()
+      codeStatus.textContent = ''
+      return
+    }
+    void runUpdate(async () => {
+      codeStatus.textContent = '팀 편집 코드를 불러오는 중…'
+      try {
+        const snapshot = new Map((await readIssuedTeamCodes(backend, token, archive.year)).map(entry => [entry.id, entry]))
+        allCodes.replaceChildren(...rows.map(row => {
+          const item = el('li')
+          const { code, enabled } = snapshot.get(row.id) || {}
+          item.append(el('strong', '', row.label))
+          if (code) item.append(el('code', '', code))
+          else item.append(el('span', 'form-help', enabled ? '기존 코드 등록 또는 재발급 필요' : '편집 닫힘'))
+          return item
+        }))
+        allCodes.hidden = false
+        showCodes.setAttribute('aria-expanded', 'true')
+        showCodes.textContent = '팀 편집 코드 숨기기'
+        codeStatus.textContent = ''
+      } catch (error) {
+        codeStatus.textContent = error.message
+      }
+    })
+  })
+
   let busy = false
   function update() {
     const openCount = teams.filter(team => team.access.enabled).length
@@ -448,6 +524,8 @@ function dashboard(teams, archive, backend, token, showArchive, changePassword, 
     expand.textContent = rows.every(row => row.expanded()) ? '모든 입력란 접기' : '모든 입력란 펼치기'
     expand.disabled = logout.disabled = yearSelect.disabled = busy
     yearForm.inert = add.inert = password.inert = busy
+    openAll.disabled = busy || openCount === teams.length
+    showCodes.disabled = busy
     save.disabled = busy || dirtyCount === 0
     rows.forEach(row => row.updateControls(busy))
   }
@@ -559,7 +637,7 @@ function dashboard(teams, archive, backend, token, showArchive, changePassword, 
     head.append(header)
     const body = el('tbody')
     for (const team of teams.filter(team => team.section === key)) {
-      const row = renderRow(team, backend, token, update, runUpdate, saveBatch)
+      const row = renderRow(team, backend, token, update, runUpdate, saveBatch, hideCodes)
       rows.push(row)
       body.append(...row.nodes)
     }
@@ -570,7 +648,7 @@ function dashboard(teams, archive, backend, token, showArchive, changePassword, 
   }
   update()
   logout.hidden = false
-  content.replaceChildren(yearPanel, toolbar, tables)
+  content.replaceChildren(yearPanel, codeTools, toolbar, tables)
   if (focusYear) yearSelect.focus({ preventScroll: true })
 }
 
@@ -605,7 +683,7 @@ function loginForm(login, message = '') {
 }
 
 async function start() {
-  const [backend, response] = await Promise.all([connectArchive(), fetch('projects.json?v=2026-21', { cache: 'no-cache' })])
+  const [backend, response] = await Promise.all([connectArchive(), fetch('projects.json?v=2026-22', { cache: 'no-cache' })])
   if (!backend || !response.ok) throw new Error('관리자 화면을 불러올 수 없습니다. 새로고침해 주세요.')
   const { teams: baseline } = await response.json()
   const login = async (token, notice = '') => {

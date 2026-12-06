@@ -657,3 +657,28 @@ test('a password already entered in Script Properties is accepted and secured on
   const reopened = site.post({ action: 'editCode', revision: 1 }, token)
   assert.equal(await openTeamCode(team, reopened.vaultKey, 1, reopened.codeBox), teamCode)
 })
+
+test('an administrator can open multiple closed teams atomically and decode their codes without replacing open teams', async () => {
+  const site = fixture()
+  const teams = [{ id, year: 2026 }, { id: 'team-02', year: 2026 }, { id: 'team-03', year: 2026 }]
+  const firstBox = await sealTeamCode(teams[0], site.admin, 1, teamCode)
+  site.post({ action: 'access', revision: 0, enabled: true, code: teamCode, codeBox: firstBox })
+  const changes = await Promise.all(teams.slice(1).map(async (team, index) => {
+    const code = index === 0 ? newCode : '01'.repeat(24)
+    return { id: team.id, revision: 0, code, codeBox: await sealTeamCode(team, site.admin, 1, code) }
+  }))
+  assert.equal(site.post({ action: 'accessBatch', changes }, teamCode).code, 'forbidden')
+  assert.equal(site.post({ action: 'editCodeList' }, teamCode).code, 'forbidden')
+  assert.equal(site.post({ action: 'accessBatch', changes: [changes[0], { ...changes[1], revision: 4 }] }).code, 'conflict')
+  assert.equal(site.store.has('team-02'), false)
+  assert.equal(site.post({ action: 'accessBatch', changes: [changes[0], { ...changes[1], id, revision: 1 }] }).code, 'conflict')
+  assert.equal(site.store.has('team-02'), false)
+  assert.equal(site.post({ action: 'accessBatch', changes }).accesses.length, 2)
+  const list = site.post({ action: 'editCodeList', year: 2026 }).codes
+  assert.equal(list.length, 18)
+  assert.equal(list.filter(record => record.enabled).length, 3)
+  assert.equal(await openTeamCode(teams[0], site.admin, list[0].revision, list[0].codeBox), teamCode)
+  assert.equal(await openTeamCode(teams[1], site.admin, list[1].revision, list[1].codeBox), newCode)
+  assert.equal(await openTeamCode(teams[2], site.admin, list[2].revision, list[2].codeBox), changes[1].code)
+  assert.ok(!JSON.stringify(site.post({ action: 'dashboard' })).includes(firstBox))
+})

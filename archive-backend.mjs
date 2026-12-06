@@ -50,6 +50,12 @@ export async function connectArchive() {
     async readVaultKey(token) {
       return (await api({ action: 'adminVault', token })).vaultKey
     },
+    async openTeams(token, year, changes) {
+      return (await api({ action: 'accessBatch', token, year, changes })).accesses
+    },
+    async readEditCodes(token, year) {
+      return api({ action: 'editCodeList', token, year })
+    },
     async readComments({ id, year }, token) {
       return (await api({ action: 'adminComments', id, year, token })).activity
     },
