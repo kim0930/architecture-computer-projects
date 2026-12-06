@@ -1,11 +1,11 @@
-import { projectControls } from './editor.mjs?v=2026-11';
-import { coverSource, projectUrl } from './project-rules.mjs?v=2026-11';
-import { mergeProject } from './project-data.mjs?v=2026-11';
-import { connectArchive } from './archive-backend.mjs?v=2026-11';
+import { projectControls } from './editor.mjs?v=2026-12';
+import { coverSource, projectUrl } from './project-rules.mjs?v=2026-12';
+import { mergeProject } from './project-data.mjs?v=2026-12';
+import { connectArchive } from './archive-backend.mjs?v=2026-12';
 
 async function renderArchive() {
   'use strict';
-  const response = await fetch('./projects.json?v=2026-11', { cache: 'no-cache' });
+  const response = await fetch('./projects.json?v=2026-12', { cache: 'no-cache' });
   if (!response.ok) throw new Error('Could not load projects.json');
   const { course, teams } = await response.json();
   const classNames = { front: '앞반', back: '뒷반' };
@@ -18,17 +18,17 @@ async function renderArchive() {
   }
   const formatNumber = (team) => String(team.number ?? '').padStart(2, '0');
   const teamTitle = (team) => team.title?.trim() || '프로젝트명 입력 예정';
-  const teamHref = (team) => `team.html?id=${encodeURIComponent(team.id)}&v=2026-11`;
+  const teamHref = (team) => `team.html?id=${encodeURIComponent(team.id)}&v=2026-12`;
   // Illustrative, original vector drawings. They do not represent actual student submissions.
   const drawings = [
-    `<g stroke-linejoin="round"><path d="M68 103 142 60 226 108 152 151Z" fill="#d1dac9"/><path d="M68 103V117L152 165 226 122V108M152 151V165"/><path d="M97 87V48L142 22 187 48V96L142 122Z" fill="#f1f3e9"/><path d="M97 48 142 74 187 48M142 74V122M97 68 142 94 187 68M119 61V100M164 61V109"/><path d="M142 74 164 61V109L142 122Z" fill="#c3f06a"/></g>`,
-    `<g stroke-linejoin="round"><path d="M78 135 150 94 230 140 158 181Z" fill="#cdd8c8"/><path d="M78 135V146L158 192 230 151V140M158 181V192" transform="translate(0 -12)"/><path d="M93 114V65L139 38 185 65V114L139 141Z" fill="#f1f3e9"/><path d="M93 65 139 92 185 65M139 92V141"/><path d="M139 38V13L185 39 185 65Z" fill="#c3f06a"/><path d="M185 65 213 49V99L185 114M139 13 167 -3 213 24V49L185 65M167 -3V48"/><path d="M93 89 139 116 185 89M162 79V127"/></g>`,
-    `<g transform="translate(46 25)"><path d="M0 115H224M0 115V0M0 87H224M0 58H224M0 29H224" stroke-dasharray="3 4" opacity=".6"/><path d="M18 115V79H47V115M65 115V53H94V115M112 115V68H141V115M159 115V19H188V115" fill="#d3dec9"/><path d="M159 115V19H188V115" fill="#c3f06a"/><path d="M18 60 77 39 126 49 174 3 211 11" stroke-width="2"/><circle cx="77" cy="39" r="3" fill="#f1f3e9"/><circle cx="174" cy="3" r="3" fill="#c3f06a"/></g>`,
-    `<g transform="translate(57 15)"><path d="M0 0H192V135H0Z M12 12H180V123H12Z M12 63H180 M78 12V63 M123 63V123" fill="none"/><path d="M12 12H78V63H12Z" fill="#c3f06a"/><path d="M32 12V63M12 37H78M78 37H180M152 63V123M12 93H123" stroke-dasharray="3 4"/><path d="M78 43A20 20 0 0 1 98 63M123 83A20 20 0 0 0 143 63"/><path d="M45 37 99 37 99 89 150 89" stroke-width="2" stroke-dasharray="5 5"/><circle cx="45" cy="37" r="4" fill="#f1f3e9"/><circle cx="150" cy="89" r="4" fill="#c3f06a"/></g>`,
-    `<g transform="translate(150 80)"><path d="M-90 0 0 -52 90 0 0 52Z M-90 0V14L0 66 90 14V0M0 52V66" fill="#d3dec9"/><path d="M-60 -17 0 -52 60 -17 0 18Z" fill="#c3f06a"/><path d="M-60 -17V-48L0 -83 60 -48V-17M-60 -48 0 -13 60 -48M0 -13V18" fill="none"/><path d="M-30 -65 30 -30M-30 -30 30 -65M-45 -9 15 26M-15 -26 45 9" stroke-dasharray="3 4"/></g>`,
-    `<g transform="translate(150 80)"><circle r="63" stroke-dasharray="3 5"/><ellipse rx="84" ry="34" transform="rotate(-32)"/><ellipse rx="84" ry="34" transform="rotate(32)"/><path d="M-101 0H101M0 -72V72" stroke-dasharray="3 4"/><path d="M-33 20V-25L0 -44 33 -25V20L0 39Z" fill="#f1f3e9"/><path d="M-33 -25 0 -6 33 -25M0 -6V39"/><path d="M0 -6 33 -25V20L0 39Z" fill="#c3f06a"/><circle cx="71" cy="-46" r="6" fill="#c3f06a"/></g>`,
-    `<g transform="translate(55 24)"><path d="M0 0H190V117H0Z" fill="#f1f3e9"/><path d="M0 15H190M54 15V117M54 87H190"/><circle cx="8" cy="7" r="2" fill="currentColor"/><circle cx="16" cy="7" r="2" fill="currentColor"/><path d="M12 31H42M12 42H36M12 53H42M12 76H42M12 87H32"/><path d="M88 59 121 40 153 59 121 78Z" fill="#c3f06a"/><path d="M88 59V43L121 24 153 43V59M88 43 121 62 153 43M121 62V78"/><path d="M68 102H111M153 98H179V108H153Z" fill="#c3f06a"/></g>`,
-    `<g transform="translate(64 20)"><path d="M0 42 86 -7 172 42 86 92Z" fill="#d3dec9"/><path d="M0 42V55L86 105 172 55V42M86 92V105"/><path d="M0 65V78L86 128 172 78V65M0 65 12 58M172 65 160 58M86 115V128"/><path d="M0 88V101L86 151 172 101V88M0 88 12 81M172 88 160 81M86 138V151"/><path d="M29 25 86 -7 143 25 86 58Z" fill="#c3f06a"/><path d="M29 25V42L86 75 143 42V25M86 58V75"/></g>`
+    `<g stroke-linejoin="round"><path d="M68 103 142 60 226 108 152 151Z" fill="#d6d6d6"/><path d="M68 103V117L152 165 226 122V108M152 151V165"/><path d="M97 87V48L142 22 187 48V96L142 122Z" fill="#f7f7f7"/><path d="M97 48 142 74 187 48M142 74V122M97 68 142 94 187 68M119 61V100M164 61V109"/><path d="M142 74 164 61V109L142 122Z" fill="#b8b8b8"/></g>`,
+    `<g stroke-linejoin="round"><path d="M78 135 150 94 230 140 158 181Z" fill="#d0d0d0"/><path d="M78 135V146L158 192 230 151V140M158 181V192" transform="translate(0 -12)"/><path d="M93 114V65L139 38 185 65V114L139 141Z" fill="#f7f7f7"/><path d="M93 65 139 92 185 65M139 92V141"/><path d="M139 38V13L185 39 185 65Z" fill="#b8b8b8"/><path d="M185 65 213 49V99L185 114M139 13 167 -3 213 24V49L185 65M167 -3V48"/><path d="M93 89 139 116 185 89M162 79V127"/></g>`,
+    `<g transform="translate(46 25)"><path d="M0 115H224M0 115V0M0 87H224M0 58H224M0 29H224" stroke-dasharray="3 4" opacity=".6"/><path d="M18 115V79H47V115M65 115V53H94V115M112 115V68H141V115M159 115V19H188V115" fill="#d8d8d8"/><path d="M159 115V19H188V115" fill="#b8b8b8"/><path d="M18 60 77 39 126 49 174 3 211 11" stroke-width="2"/><circle cx="77" cy="39" r="3" fill="#f7f7f7"/><circle cx="174" cy="3" r="3" fill="#b8b8b8"/></g>`,
+    `<g transform="translate(57 15)"><path d="M0 0H192V135H0Z M12 12H180V123H12Z M12 63H180 M78 12V63 M123 63V123" fill="none"/><path d="M12 12H78V63H12Z" fill="#b8b8b8"/><path d="M32 12V63M12 37H78M78 37H180M152 63V123M12 93H123" stroke-dasharray="3 4"/><path d="M78 43A20 20 0 0 1 98 63M123 83A20 20 0 0 0 143 63"/><path d="M45 37 99 37 99 89 150 89" stroke-width="2" stroke-dasharray="5 5"/><circle cx="45" cy="37" r="4" fill="#f7f7f7"/><circle cx="150" cy="89" r="4" fill="#b8b8b8"/></g>`,
+    `<g transform="translate(150 80)"><path d="M-90 0 0 -52 90 0 0 52Z M-90 0V14L0 66 90 14V0M0 52V66" fill="#d8d8d8"/><path d="M-60 -17 0 -52 60 -17 0 18Z" fill="#b8b8b8"/><path d="M-60 -17V-48L0 -83 60 -48V-17M-60 -48 0 -13 60 -48M0 -13V18" fill="none"/><path d="M-30 -65 30 -30M-30 -30 30 -65M-45 -9 15 26M-15 -26 45 9" stroke-dasharray="3 4"/></g>`,
+    `<g transform="translate(150 80)"><circle r="63" stroke-dasharray="3 5"/><ellipse rx="84" ry="34" transform="rotate(-32)"/><ellipse rx="84" ry="34" transform="rotate(32)"/><path d="M-101 0H101M0 -72V72" stroke-dasharray="3 4"/><path d="M-33 20V-25L0 -44 33 -25V20L0 39Z" fill="#f7f7f7"/><path d="M-33 -25 0 -6 33 -25M0 -6V39"/><path d="M0 -6 33 -25V20L0 39Z" fill="#b8b8b8"/><circle cx="71" cy="-46" r="6" fill="#b8b8b8"/></g>`,
+    `<g transform="translate(55 24)"><path d="M0 0H190V117H0Z" fill="#f7f7f7"/><path d="M0 15H190M54 15V117M54 87H190"/><circle cx="8" cy="7" r="2" fill="currentColor"/><circle cx="16" cy="7" r="2" fill="currentColor"/><path d="M12 31H42M12 42H36M12 53H42M12 76H42M12 87H32"/><path d="M88 59 121 40 153 59 121 78Z" fill="#b8b8b8"/><path d="M88 59V43L121 24 153 43V59M88 43 121 62 153 43M121 62V78"/><path d="M68 102H111M153 98H179V108H153Z" fill="#b8b8b8"/></g>`,
+    `<g transform="translate(64 20)"><path d="M0 42 86 -7 172 42 86 92Z" fill="#d8d8d8"/><path d="M0 42V55L86 105 172 55V42M86 92V105"/><path d="M0 65V78L86 128 172 78V65M0 65 12 58M172 65 160 58M86 115V128"/><path d="M0 88V101L86 151 172 101V88M0 88 12 81M172 88 160 81M86 138V151"/><path d="M29 25 86 -7 143 25 86 58Z" fill="#b8b8b8"/><path d="M29 25V42L86 75 143 42V25M86 58V75"/></g>`
   ];
   let svgCount = 0;
   function drawing(team) {
@@ -66,27 +66,34 @@ async function renderArchive() {
     $('#team-count').textContent = String(projects.length).padStart(2,'0');
     $('#sample-note').hidden = !projects.some(team => team.sample);
     for (const [sectionId, label] of Object.entries(classNames)) {
-      const grid = $(`#${sectionId}-projects .project-grid`);
+      const section = $(`#${sectionId}-projects`);
+      const grid = section.querySelector('.project-grid');
       const classTeams = projects.filter(team => team.section === sectionId);
+      section.querySelector('.class-count').textContent = `${classTeams.length}팀`;
       grid.replaceChildren();
       if (!classTeams.length) grid.append(el('p','empty-state','아직 등록된 팀 프로젝트가 없습니다.'));
       for (const team of classTeams) grid.append(projectCard(team, label));
     }
   }
   function projectCard(team, label) {
-      const card = el('a','project-card');
-      card.href = teamHref(team);
-      card.setAttribute('aria-label',`${label} ${team.number}팀 ${teamTitle(team)} 소개 보기`);
-      const top = el('div','card-top');
-      top.append(el('span','team-label',`TEAM ${formatNumber(team)}`));
-      const body = el('div','card-body');
-      const heading = el('h4','',teamTitle(team));
-      const bottom = el('div','card-bottom');
-      bottom.append(el('span','',team.sample ? '예시 프로젝트 · 팀 소개' : '팀 소개 보기'),el('span','card-arrow','↗'));
-      bottom.lastChild.setAttribute('aria-hidden','true');
-      body.append(heading,submissionStatus(team),bottom);
-      card.append(top,graphic(team),body);
-      return card;
+    const card = el('a', 'project-card');
+    card.href = teamHref(team);
+    card.setAttribute('aria-label', `${label} ${team.number}팀 ${teamTitle(team)} 소개 보기`);
+    const top = el('div', 'card-top');
+    top.append(el('span', 'team-label', `${formatNumber(team)}팀`));
+    if (team.sample) top.append(el('span', 'card-sample', '예시'));
+    const body = el('div', 'card-body');
+    const heading = el('h4', '', teamTitle(team));
+    const bottom = el('div', 'card-bottom');
+    const status = submissionStatus(team);
+    status.id = `submission-${team.id}`;
+    card.setAttribute('aria-describedby', status.id);
+    const arrow = el('span', 'card-arrow', '→');
+    arrow.setAttribute('aria-hidden', 'true');
+    bottom.append(status, arrow);
+    body.append(heading, bottom);
+    card.append(top, graphic(team), body);
+    return card;
   }
   function teamDescription(team, editButton) {
     document.title = `TEAM ${formatNumber(team)} · ${teamTitle(team)} | ${course.course || '건축컴퓨터프로그램'}`;

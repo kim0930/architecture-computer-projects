@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="서울과학기술대학교 건축공학전공 2026년도 건축컴퓨터프로그램 팀 프로젝트 아카이브">
-  <meta name="theme-color" content="#f5f4ef">
+  <meta name="theme-color" content="#f8f8f8">
   <title>2026년도 건축컴퓨터프로그램 | 팀 프로젝트</title>
-  <link rel="stylesheet" href="styles.css?v=2026-11">
-  <script type="module" src="app.js?v=2026-11"></script>
+  <link rel="stylesheet" href="styles.css?v=2026-12">
+  <script type="module" src="app.js?v=2026-12"></script>
 </head>
 <body data-page="home">
   <a class="skip" href="#projects">프로젝트 목록 바로가기</a>
@@ -18,35 +18,38 @@
     </a>
     <nav class="site-navigation" aria-label="주 메뉴">
       <a class="nav-link" href="#projects">팀 프로젝트</a>
-      <a class="nav-link" href="admin.html?v=2026-11">관리자</a>
+      <a class="nav-link" href="admin.html?v=2026-12">관리자</a>
     </nav>
   </header>
-  <main class="wrap">
+  <main>
     <section class="hero" aria-labelledby="hero-title">
-      <div class="hero-copy">
-        <p class="course-year" aria-label="2026년도"><strong>2026</strong><span>년도</span></p>
-        <h1 id="hero-title"><span>건축컴퓨터</span><br><span>프로그램<span class="accent">.</span></span></h1>
-        <p class="hero-english">ARCHITECTURAL COMPUTING<br>TEAM PROJECTS</p>
-        <p class="hero-description">건축과 컴퓨팅이 만나는 첫 번째 프로젝트.<br>팀별 아이디어와 디지털 결과물을 만나보세요.</p>
+      <div class="hero-inner wrap">
+        <p class="course-year"><strong>2026</strong><span>년도</span></p>
+        <div class="hero-copy">
+          <h1 id="hero-title">건축컴퓨터<br>프로그램</h1>
+          <p class="hero-description">건축공학전공 1학년 팀 프로젝트</p>
+          <a class="hero-link" href="#projects">프로젝트 둘러보기 <span aria-hidden="true">↓</span></a>
+        </div>
       </div>
     </section>
-    <section class="projects" id="projects" aria-labelledby="projects-title">
+    <section class="projects wrap" id="projects" aria-labelledby="projects-title">
       <div class="section-heading">
-        <div><p class="eyebrow muted">PROJECT ARCHIVE / 01</p><h2 id="projects-title">팀 프로젝트 <span class="accent">.</span></h2></div>
-        <p class="team-count"><strong id="team-count">–</strong> TEAMS</p>
+        <div class="section-title">
+          <h2 id="projects-title">팀 프로젝트</h2>
+          <p class="team-count"><strong id="team-count">–</strong>팀</p>
+        </div>
+        <nav class="class-navigation" aria-label="분반 바로가기">
+          <a href="#front-projects">앞반 <span aria-hidden="true">↓</span></a>
+          <a href="#back-projects">뒷반 <span aria-hidden="true">↓</span></a>
+        </nav>
       </div>
-      <p class="section-description">팀을 선택하면 소개 페이지와 프로젝트 결과물을 확인할 수 있습니다.</p>
-      <nav class="class-navigation" aria-label="분반 바로가기">
-        <a href="#front-projects">앞반</a>
-        <a href="#back-projects">뒷반</a>
-      </nav>
-      <p id="sample-note" class="sample-note" hidden>예시로 표시된 프로젝트는 실제 팀 정보와 결과물 링크가 등록되면 업데이트됩니다.</p>
+      <p id="sample-note" class="sample-note" hidden>‘예시’가 붙은 프로젝트는 실제 팀 정보가 등록되면 업데이트됩니다.</p>
       <section class="class-projects" id="front-projects" aria-labelledby="front-title">
-        <h3 id="front-title">앞반</h3>
+        <div class="class-heading"><h3 id="front-title">앞반</h3><p class="class-count"></p></div>
         <div class="project-grid"></div>
       </section>
       <section class="class-projects" id="back-projects" aria-labelledby="back-title">
-        <h3 id="back-title">뒷반</h3>
+        <div class="class-heading"><h3 id="back-title">뒷반</h3><p class="class-count"></p></div>
         <div class="project-grid"></div>
       </section>
       <noscript><p>팀 프로젝트를 확인하려면 JavaScript를 활성화해 주세요.</p></noscript>
