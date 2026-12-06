@@ -2,6 +2,7 @@ const ARCHIVE_TEAMS = Array.from({ length: 18 }, (_, index) => 'team-' + String(
 const ADMIN_CODE_PROPERTY = 'ARCHIVE_ADMIN_CODE';
 const COVER_CHUNK_SIZE = 6000;
 const COVER_CHUNKS = 3;
+const PROJECT_REQUEST_LIMIT = 28000;
 
 function setupArchive() {
   const properties = PropertiesService.getScriptProperties();
@@ -35,12 +36,15 @@ function doGet(event) {
 function doPost(event) {
   try {
     const body = event && event.postData && event.postData.contents;
-    if (typeof body !== 'string' || body.length > 28000) fail_('invalid', '요청 내용을 확인해 주세요.');
+    if (typeof body !== 'string' || body.length > PROJECT_REQUEST_LIMIT * ARCHIVE_TEAMS.length) fail_('invalid', '요청 내용을 확인해 주세요.');
     let request;
     try {
       request = JSON.parse(body);
     } catch {
       fail_('invalid', '요청 내용을 읽을 수 없습니다.');
+    }
+    if (request && request.action !== 'projectBatch' && body.length > PROJECT_REQUEST_LIMIT) {
+      fail_('invalid', '요청 내용을 확인해 주세요.');
     }
     const properties = PropertiesService.getScriptProperties();
     if (request && ['session', 'dashboard'].includes(request.action)) {
@@ -74,9 +78,14 @@ function dispatch_(request, properties) {
         return {
           id, title: record.project.title, githubUrl: record.githubUrl || '',
           liveRevision: record.projectRevision, access: accessState_(record),
+          ...(record.projectRevision ? { project: publicProject_(record, id, values) } : {}),
         };
       }),
     };
+  }
+  if (request.action === 'projectBatch') {
+    if (!admin) fail_('forbidden', '관리자만 여러 팀의 정보를 저장할 수 있습니다.');
+    return saveProjects_(properties, request.changes);
   }
   if (!ARCHIVE_TEAMS.includes(request.id)) fail_('invalid', '프로젝트가 올바르지 않습니다.');
   const record = recordFrom_(properties.getProperty(request.id));
@@ -105,6 +114,46 @@ function dispatch_(request, properties) {
 
   if (!['project', 'githubSubmission'].includes(request.action)) fail_('invalid', '지원하지 않는 요청입니다.');
   if (request.action === 'githubSubmission' && !admin) fail_('forbidden', '관리자만 대시보드에서 주소를 변경할 수 있습니다.');
+  const coverChange = updateProject_(record, request);
+  saveRecord_(properties, request.id, record, coverChange);
+  if (request.action === 'githubSubmission') {
+    return { project: { githubSubmitted: !!record.githubUrl, revision: record.projectRevision }, githubUrl: record.githubUrl };
+  }
+  const values = record.coverParts ? properties.getProperties() : {};
+  return { project: publicProject_(record, request.id, values), githubUrl: record.githubUrl || '' };
+}
+
+function saveProjects_(properties, changes) {
+  if (!Array.isArray(changes) || changes.length < 1 || changes.length > ARCHIVE_TEAMS.length) {
+    fail_('invalid', '저장할 팀을 확인해 주세요.');
+  }
+  const values = properties.getProperties();
+  const pending = {};
+  const records = new Map();
+  for (const change of changes) {
+    if (!change || !ARCHIVE_TEAMS.includes(change.id) || records.has(change.id)
+      || !['project', 'githubSubmission'].includes(change.action)) {
+      fail_('invalid', '저장할 팀 정보를 확인해 주세요.');
+    }
+    const record = recordFrom_(values[change.id]);
+    try {
+      const coverChange = updateProject_(record, change);
+      Object.assign(pending, recordEntries_(change.id, record, coverChange));
+    } catch (error) {
+      error.archiveTeamId = change.id;
+      throw error;
+    }
+    records.set(change.id, record);
+  }
+  properties.setProperties(pending);
+  Object.assign(values, pending);
+  const projects = [...records].map(([id, record]) => ({
+    id, project: publicProject_(record, id, values), githubUrl: record.githubUrl || '',
+  }));
+  return { projects };
+}
+
+function updateProject_(record, request) {
   if (request.revision !== record.projectRevision) fail_('conflict', '다른 변경이 먼저 저장되었습니다. 페이지를 새로고침해 주세요.');
   const fields = request.fields;
   if (!fields || typeof fields !== 'object' || Array.isArray(fields)) fail_('invalid', '저장할 내용을 확인해 주세요.');
@@ -131,12 +180,7 @@ function dispatch_(request, properties) {
     record.project.sample = false;
   }
   record.projectRevision += 1;
-  saveRecord_(properties, request.id, record, coverChange);
-  if (request.action === 'githubSubmission') {
-    return { project: { githubSubmitted: !!record.githubUrl, revision: record.projectRevision }, githubUrl: record.githubUrl };
-  }
-  const values = record.coverParts ? properties.getProperties() : {};
-  return { project: publicProject_(record, request.id, values), githubUrl: record.githubUrl || '' };
+  return coverChange;
 }
 
 function text_(value, limit, required) {
@@ -217,6 +261,10 @@ function coverKey_(id, index) {
 }
 
 function saveRecord_(properties, id, record, coverChange = null) {
+  properties.setProperties(recordEntries_(id, record, coverChange));
+}
+
+function recordEntries_(id, record, coverChange) {
   const entries = {};
   if (coverChange !== null) {
     record.coverParts = Math.ceil(coverChange.length / COVER_CHUNK_SIZE);
@@ -230,7 +278,7 @@ function saveRecord_(properties, id, record, coverChange = null) {
     fail_('invalid', '저장할 내용이 너무 깁니다. 프로젝트 소개나 구성원 목록을 줄여 주세요.');
   }
   entries[id] = value;
-  properties.setProperties(entries);
+  return entries;
 }
 
 function fail_(code, message) {
@@ -245,6 +293,6 @@ function json_(data) {
 
 function errorResponse_(error) {
   return error.archiveCode
-    ? json_({ ok: false, code: error.archiveCode, message: error.message })
+    ? json_({ ok: false, code: error.archiveCode, message: error.message, ...(error.archiveTeamId ? { teamId: error.archiveTeamId } : {}) })
     : json_({ ok: false, code: 'unavailable', message: '저장 서비스가 응답하지 않습니다. 잠시 후 다시 시도해 주세요.' });
 }

@@ -1,7 +1,7 @@
-import { connectArchive } from './archive-backend.mjs?v=2026-10'
-import { ADMIN_SESSION_KEY, keepEditToken, newTeamCode, readEditToken, showTeamCode } from './editor.mjs?v=2026-10'
-import { GITHUB_URL_MAX } from './project-rules.mjs?v=2026-10'
-import { githubSubmission } from './project-data.mjs?v=2026-10'
+import { connectArchive } from './archive-backend.mjs?v=2026-11'
+import { ADMIN_SESSION_KEY, keepEditToken, newTeamCode, readEditToken, showTeamCode, projectInputs } from './editor.mjs?v=2026-11'
+import { GITHUB_URL_MAX } from './project-rules.mjs?v=2026-11'
+import { githubSubmission, mergeProject, projectFields } from './project-data.mjs?v=2026-11'
 
 const content = document.querySelector('#admin-content')
 const logout = document.querySelector('#admin-logout')
@@ -20,15 +20,19 @@ function statusCell(text, active) {
   return cell
 }
 
-function renderRow(team, backend, token, onChange) {
+function renderRow(team, backend, token, onChange, runUpdate, saveBatch) {
   const label = `${groups[team.section]} ${team.number}팀`
   const row = el('tr')
   const heading = el('th')
   heading.scope = 'row'
   const link = el('a', '', `${team.number}팀`)
-  link.href = `team.html?id=${encodeURIComponent(team.id)}&v=2026-10`
+  link.href = `team.html?id=${encodeURIComponent(team.id)}&v=2026-11`
   link.setAttribute('aria-label', `${label} 상세 페이지`)
-  heading.append(link, el('small', 'dashboard-team-title', team.title))
+  const teamTitle = el('small', 'dashboard-team-title', team.title)
+  const toggle = el('button', 'project-action secondary dashboard-project-toggle', '정보 편집')
+  toggle.type = 'button'
+  toggle.setAttribute('aria-label', `${label} 정보 편집`)
+  heading.append(link, teamTitle, toggle)
 
   const accessCell = statusCell('', false)
   let savedUrl = team.githubUrl ?? ''
@@ -56,6 +60,24 @@ function renderRow(team, backend, token, onChange) {
   controls.append(buttons)
   row.append(heading, accessCell, addressCell, saveCell, controls)
 
+  const projectRow = el('tr', 'dashboard-project-row')
+  projectRow.id = `project-fields-${team.id}`
+  projectRow.hidden = true
+  toggle.setAttribute('aria-expanded', 'false')
+  toggle.setAttribute('aria-controls', projectRow.id)
+  const projectCell = el('td')
+  projectCell.colSpan = 5
+  const form = el('form', 'project-form dashboard-project-form')
+  form.setAttribute('aria-label', `${label} 프로젝트 편집`)
+  const cover = projectInputs(el, form, team, { includeGitHub: false, onCoverChange: onChange })
+  const readFields = () => Object.fromEntries(new FormData(form))
+  let savedFields = readFields()
+  const saveTeam = el('button', 'project-action secondary', '이 팀 정보 저장')
+  saveTeam.type = 'submit'
+  form.append(saveTeam)
+  projectCell.append(form)
+  projectRow.append(projectCell)
+
   const responseRow = el('tr', 'dashboard-response')
   responseRow.hidden = true
   const responseCell = el('td')
@@ -66,13 +88,51 @@ function renderRow(team, backend, token, onChange) {
   responseCell.append(status, codePanel)
   responseRow.append(responseCell)
 
-  function updateControls(busy = false) {
-    const changed = savedUrl !== address.value.trim()
-    address.disabled = open.disabled = close.disabled = busy
-    saveStatus.disabled = busy || !changed
-    saveStatus.classList.toggle('pending', changed)
+  const addressChanged = () => savedUrl !== address.value.trim()
+  const projectChanged = () => cover.changed()
+    || Object.keys(savedFields).some(name => form.elements[name].value !== savedFields[name])
+  const dirty = () => addressChanged() || projectChanged()
+
+  function updateControls(busy) {
+    address.disabled = open.disabled = close.disabled = toggle.disabled = busy
+    form.inert = busy
+    saveStatus.disabled = busy || !addressChanged()
+    saveTeam.disabled = busy || !dirty()
+    saveStatus.classList.toggle('pending', addressChanged())
+    toggle.classList.toggle('pending', dirty())
+    toggle.textContent = dirty() ? '정보 편집 · 변경됨' : '정보 편집'
     addressStatus.textContent = savedUrl ? '제출' : '미제출'
     addressStatus.classList.toggle('active', !!savedUrl)
+  }
+
+  const expanded = () => !projectRow.hidden
+  function setExpanded(value) {
+    projectRow.hidden = !value
+    toggle.setAttribute('aria-expanded', String(value))
+  }
+
+  async function prepare() {
+    const change = { id: team.id, revision: team.liveRevision }
+    if (!projectChanged()) {
+      return { change: { ...change, action: 'githubSubmission', fields: githubSubmission({ githubUrl: address.value }) } }
+    }
+    const fields = projectFields({ ...readFields(), githubUrl: address.value })
+    const image = await cover.capture()
+    return { change: { ...change, action: 'project', fields: { ...fields, ...image.fields } }, image }
+  }
+
+  function apply(saved, image) {
+    Object.assign(team, mergeProject(team, { ...saved.project, githubUrl: saved.githubUrl }))
+    savedUrl = address.value = team.githubUrl ?? ''
+    teamTitle.textContent = team.title
+    if (image) {
+      const { title, description, members, projectUrl } = team
+      for (const [name, value] of Object.entries({ title, description, members: members.join('\n'), projectUrl })) {
+        form.elements[name].value = value
+      }
+      cover.saved(team, image.pending)
+      savedFields = readFields()
+    }
   }
 
   function updateAccess() {
@@ -84,71 +144,136 @@ function renderRow(team, backend, token, onChange) {
   }
 
   async function saveAccess(enabled) {
-    updateControls(true)
-    responseRow.hidden = false
-    status.textContent = '편집 권한을 저장하는 중…'
-    let closed = false
-    try {
-      const code = enabled ? newTeamCode() : ''
-      const replaced = team.access.enabled
-      team.access = await backend.saveAccess(team.id, token, team.access.revision, enabled, code)
-      codePanel.replaceChildren()
-      updateAccess()
-      onChange()
-      if (enabled) {
-        status.textContent = replaced ? '편집 코드를 재발급했습니다. 기존 코드는 만료되었습니다.' : '편집을 열고 코드를 발급했습니다.'
-        showTeamCode(el, codePanel, code, status)
-      } else {
-        status.textContent = '편집을 닫았습니다. 기존 코드는 만료되었습니다.'
-        closed = true
+    const closed = await runUpdate(async () => {
+      responseRow.hidden = false
+      status.textContent = '편집 권한을 저장하는 중…'
+      try {
+        const code = enabled ? newTeamCode() : ''
+        const replaced = team.access.enabled
+        team.access = await backend.saveAccess(team.id, token, team.access.revision, enabled, code)
+        codePanel.replaceChildren()
+        updateAccess()
+        if (enabled) {
+          status.textContent = replaced ? '편집 코드를 재발급했습니다. 기존 코드는 만료되었습니다.' : '편집을 열고 코드를 발급했습니다.'
+          showTeamCode(el, codePanel, code, status)
+        } else {
+          status.textContent = '편집을 닫았습니다. 기존 코드는 만료되었습니다.'
+        }
+        return !enabled
+      } catch (error) {
+        if (error.code === 'conflict') codePanel.replaceChildren()
+        status.textContent = error.message
       }
-    } catch (error) {
-      if (error.code === 'conflict') codePanel.replaceChildren()
-      status.textContent = error.message
-    } finally {
-      updateControls()
-      if (closed) open.focus()
-    }
+    })
+    if (closed) open.focus()
   }
 
   async function saveGitHubAddress() {
-    if (savedUrl === address.value.trim()) return
-    updateControls(true)
-    responseRow.hidden = false
-    status.textContent = 'GitHub 주소를 저장하는 중…'
-    try {
-      const fields = githubSubmission({ githubUrl: address.value })
-      const updated = await backend.saveProject(team, token, 'githubSubmission', fields)
-      team.liveRevision = updated.revision
-      savedUrl = updated.githubUrl
-      address.value = savedUrl
-      status.textContent = 'GitHub 주소를 저장했습니다.'
-    } catch (error) {
-      status.textContent = error.message
-    } finally {
-      updateControls()
-    }
+    if (!addressChanged()) return
+    await runUpdate(async () => {
+      responseRow.hidden = false
+      status.textContent = 'GitHub 주소를 저장하는 중…'
+      try {
+        const fields = githubSubmission({ githubUrl: address.value })
+        const { githubUrl, ...project } = await backend.saveProject(team, token, 'githubSubmission', fields)
+        apply({ project, githubUrl })
+        status.textContent = 'GitHub 주소를 저장했습니다.'
+      } catch (error) {
+        status.textContent = error.message
+      }
+    })
   }
 
+  const controller = {
+    id: team.id, label, nodes: [row, responseRow, projectRow], dirty, expanded, setExpanded, updateControls, prepare, apply,
+  }
   updateAccess()
-  updateControls()
   open.addEventListener('click', () => void saveAccess(true))
   close.addEventListener('click', () => void saveAccess(false))
-  address.addEventListener('input', () => updateControls())
+  toggle.addEventListener('click', () => {
+    setExpanded(!expanded())
+    onChange()
+  })
+  address.addEventListener('input', onChange)
+  form.addEventListener('input', onChange)
   saveStatus.addEventListener('click', () => void saveGitHubAddress())
-  return [row, responseRow]
+  form.addEventListener('submit', event => {
+    event.preventDefault()
+    void saveBatch([controller])
+  })
+  return controller
 }
 
 function dashboard(teams, backend, token) {
+  const toolbar = el('div', 'dashboard-toolbar')
   const summary = el('p', 'dashboard-summary')
-  summary.setAttribute('role', 'status')
-  const updateSummary = () => {
-    const openCount = teams.filter(team => team.access.enabled).length
-    summary.textContent = `총 ${teams.length}팀 · 편집 열림 ${openCount}팀 · 닫힘 ${teams.length - openCount}팀`
-  }
-  updateSummary()
-  const tables = el('div', 'dashboard-grid')
+  const actions = el('div', 'dashboard-bulk-actions')
+  const expand = el('button', 'project-action secondary', '모든 입력란 펼치기')
+  const save = el('button', 'project-action', '변경사항 일괄 저장')
+  expand.type = save.type = 'button'
+  const status = el('p', 'request-status')
+  status.setAttribute('role', 'status')
+  actions.append(expand, save)
+  toolbar.append(summary, actions, status)
 
+  const rows = []
+  let busy = false
+  function update() {
+    const openCount = teams.filter(team => team.access.enabled).length
+    const dirtyCount = rows.filter(row => row.dirty()).length
+    const label = `총 ${teams.length}팀 · 편집 열림 ${openCount}팀 · 닫힘 ${teams.length - openCount}팀 · 저장할 변경 ${dirtyCount}팀`
+    if (summary.textContent !== label) summary.textContent = label
+    expand.textContent = rows.every(row => row.expanded()) ? '모든 입력란 접기' : '모든 입력란 펼치기'
+    expand.disabled = logout.disabled = busy
+    save.disabled = busy || dirtyCount === 0
+    rows.forEach(row => row.updateControls(busy))
+  }
+
+  async function runUpdate(operation) {
+    if (busy) return
+    busy = true
+    update()
+    try {
+      return await operation()
+    } finally {
+      busy = false
+      update()
+    }
+  }
+
+  async function saveBatch(selection) {
+    const candidates = selection.filter(row => row.dirty())
+    if (!candidates.length) return
+    await runUpdate(async () => {
+      status.textContent = `${candidates.length}팀의 변경사항을 저장하는 중…`
+      try {
+        const prepared = await Promise.all(candidates.map(async row => {
+          try {
+            return await row.prepare()
+          } catch (error) {
+            throw Object.assign(error, { teamId: row.id })
+          }
+        }))
+        const saved = await backend.saveProjects(token, prepared.map(item => item.change))
+        const savedById = new Map(saved.map(item => [item.id, item]))
+        candidates.forEach((row, index) => row.apply(savedById.get(row.id), prepared[index].image))
+        status.textContent = `${candidates.length}팀의 변경사항을 저장했습니다.`
+      } catch (error) {
+        const row = candidates.find(item => item.id === error.teamId)
+        row?.setExpanded(true)
+        status.textContent = row ? `${row.label} · ${error.message}` : error.message
+      }
+    })
+  }
+
+  expand.addEventListener('click', () => {
+    const expanded = rows.every(row => row.expanded())
+    rows.forEach(row => row.setExpanded(!expanded))
+    update()
+  })
+  save.addEventListener('click', () => void saveBatch(rows))
+
+  const tables = el('div', 'dashboard-grid')
   for (const [key, name] of Object.entries(groups)) {
     const section = el('section', 'dashboard-class')
     const groupTitle = el('h2', '', name)
@@ -171,15 +296,18 @@ function dashboard(teams, backend, token) {
     head.append(header)
     const body = el('tbody')
     for (const team of teams.filter(team => team.section === key)) {
-      body.append(...renderRow(team, backend, token, updateSummary))
+      const row = renderRow(team, backend, token, update, runUpdate, saveBatch)
+      rows.push(row)
+      body.append(...row.nodes)
     }
     table.append(head, body)
     scroll.append(table)
     section.append(scroll)
     tables.append(section)
   }
+  update()
   logout.hidden = false
-  content.replaceChildren(summary, tables)
+  content.replaceChildren(toolbar, tables)
 }
 
 function loginForm(login, message = '') {
@@ -213,14 +341,17 @@ function loginForm(login, message = '') {
 }
 
 async function start() {
-  const [backend, response] = await Promise.all([connectArchive(), fetch('projects.json?v=2026-10', { cache: 'no-cache' })])
+  const [backend, response] = await Promise.all([connectArchive(), fetch('projects.json?v=2026-11', { cache: 'no-cache' })])
   if (!backend || !response.ok) throw new Error('관리자 화면을 불러올 수 없습니다. 새로고침해 주세요.')
   const { teams } = await response.json()
   const login = async token => {
     if (!/^[a-f0-9]{64}$/.test(token)) throw Object.assign(new Error('관리자 키를 확인해 주세요.'), { code: 'forbidden' })
     const remote = new Map((await backend.readDashboard(token)).map(team => [team.id, team]))
     if (teams.some(team => !remote.has(team.id))) throw new Error('팀 현황을 모두 불러오지 못했습니다. 새로고침해 주세요.')
-    const data = teams.map(team => ({ ...team, ...remote.get(team.id) }))
+    const data = teams.map(team => {
+      const { project, access, githubUrl, liveRevision } = remote.get(team.id)
+      return { ...mergeProject(team, project), access, githubUrl, liveRevision }
+    })
     keepEditToken(ADMIN_SESSION_KEY, token)
     dashboard(data, backend, token)
   }

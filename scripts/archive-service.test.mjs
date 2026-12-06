@@ -128,6 +128,7 @@ test('only the administrator receives dashboard data for all teams, without any 
   assert.equal(response.teams.length, 18)
   assert.deepEqual(response.teams.find(team => team.id === id), {
     id, githubUrl, liveRevision: 1, access: { enabled: true, revision: 1 },
+    project: { imageData: '', githubSubmitted: true, revision: 1 },
   })
   assert.deepEqual(response.teams.find(team => team.id === 'team-18').access, { enabled: false, revision: 0 })
   const serialized = JSON.stringify(response)
@@ -175,4 +176,63 @@ test('both class sections have project numbers 1 through 9 and unique supported 
     assert.deepEqual(teams.filter(team => team.section === section).map(team => team.number), [1, 2, 3, 4, 5, 6, 7, 8, 9])
   }
   for (const team of teams) assert.equal(site.post({ action: 'session', id: team.id }).ok, true)
+})
+
+test('the dashboard loads the stored editable fields and image in a single snapshot', () => {
+  const site = fixture()
+  const bytes = Buffer.alloc(123)
+  bytes.write('RIFF')
+  bytes.write('WEBP', 8)
+  const coverImage = 'data:image/webp;base64,' + bytes.toString('base64')
+  const saved = site.post({ action: 'project', revision: 0, fields: { ...teamFields, githubUrl, coverImage } })
+  const { teams } = site.post({ action: 'dashboard' })
+  const entry = teams.find(team => team.id === id)
+  assert.deepEqual(entry.project, saved.project)
+  assert.equal(entry.project.imageData, coverImage)
+  assert.equal(entry.liveRevision, saved.project.revision)
+  assert.equal(entry.githubUrl, githubUrl)
+  assert.equal(entry.project.githubUrl, undefined)
+})
+
+test('a bulk save edits multiple teams and updates address-only entries without replacing their project fields', () => {
+  const site = fixture()
+  site.post({ action: 'access', revision: 0, enabled: true, code: teamCode })
+  site.post({ action: 'project', id: 'team-18', revision: 0, fields: teamFields })
+  const bytes = Buffer.alloc(200)
+  bytes.write('RIFF')
+  bytes.write('WEBP', 8)
+  const coverImage = 'data:image/webp;base64,' + bytes.toString('base64')
+  const changes = [
+    { id, action: 'project', revision: 0, fields: { ...teamFields, coverImage, title: '앞반 첫 팀' } },
+    { id: 'team-18', action: 'githubSubmission', revision: 1, fields: { githubUrl } },
+  ]
+  const request = { action: 'projectBatch', changes }
+  assert.equal(site.post(request, teamCode).code, 'forbidden')
+  const result = site.post(request)
+  assert.equal(result.ok, true)
+  assert.equal(result.projects[0].project.imageData, coverImage)
+  assert.equal(result.projects[1].project.title, teamFields.title)
+  assert.equal(result.projects[1].githubUrl, githubUrl)
+  assert.equal(site.get().projects[id].title, '앞반 첫 팀')
+  assert.equal(site.get().projects['team-18'].githubSubmitted, true)
+  assert.equal(site.post({ action: 'session' }, teamCode).role, 'editor')
+  assert.ok(!JSON.stringify(site.get()).includes(githubUrl))
+})
+
+test('a validation error, a conflict, or a duplicate team prevents all writes in a bulk request', () => {
+  const site = fixture()
+  const first = { id, action: 'project', revision: 0, fields: teamFields }
+  const second = { ...first, id: 'team-18' }
+  const save = item => site.post({ action: 'projectBatch', changes: [first, item] })
+  const invalid = save({ ...second, fields: { ...teamFields, projectUrl: 'javascript:alert(1)' } })
+  assert.equal(invalid.code, 'invalid')
+  assert.equal(invalid.teamId, second.id)
+  assert.equal(save(first).code, 'invalid')
+  assert.deepEqual(site.get().projects, {})
+  site.post({ ...second })
+  const conflict = save(second)
+  assert.equal(conflict.code, 'conflict')
+  assert.equal(conflict.teamId, second.id)
+  assert.equal(site.get().projects[id], undefined)
+  assert.equal(site.get().projects[second.id].revision, 1)
 })

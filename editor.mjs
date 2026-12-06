@@ -1,6 +1,6 @@
-import { GITHUB_URL_MAX, LIMITS, coverSource } from './project-rules.mjs?v=2026-10'
-import { mergeProject, projectFields } from './project-data.mjs?v=2026-10'
-import { compressCover } from './cover-image.mjs?v=2026-10'
+import { GITHUB_URL_MAX, LIMITS, coverSource } from './project-rules.mjs?v=2026-11'
+import { mergeProject, projectFields } from './project-data.mjs?v=2026-11'
+import { compressCover } from './cover-image.mjs?v=2026-11'
 
 export const ADMIN_SESSION_KEY = 'architectureArchive:admin'
 
@@ -72,7 +72,7 @@ function submitButton(el, label, secondary = false) {
   return button
 }
 
-function coverField(el, form, team) {
+function coverField(el, form, team, onChange) {
   let choice
   let saved = coverSource(team)
   const label = el('label', 'project-field', '대표 이미지 파일')
@@ -98,6 +98,7 @@ function coverField(el, form, team) {
     if (!file) return
     const pending = compressCover(file).then(data => ({ data }), error => ({ error }))
     choice = pending
+    onChange()
     status.textContent = '이미지를 준비하는 중…'
     const local = URL.createObjectURL(file)
     const revoke = () => URL.revokeObjectURL(local)
@@ -115,11 +116,13 @@ function coverField(el, form, team) {
     input.value = ''
     status.textContent = ''
     show('')
+    onChange()
   })
   form.append(label, el('p', 'form-help', '24MB 이하의 이미지 파일을 선택하세요. 업로드할 때 웹용으로 자동 압축됩니다.'), status, preview, remove)
   show(saved)
 
   return {
+    changed: () => choice !== undefined,
     async capture() {
       const pending = choice
       if (pending === undefined) return { pending, fields: {} }
@@ -139,17 +142,23 @@ function coverField(el, form, team) {
   }
 }
 
+export function projectInputs(el, form, team, { includeGitHub = true, onCoverChange = () => {} } = {}) {
+  field(el, form, '프로젝트 제목', 'title', team.title, { required: true, maxLength: LIMITS.title })
+  field(el, form, '프로젝트 소개', 'description', team.description, { rows: 6, maxLength: LIMITS.description })
+  field(el, form, '팀 구성원 (한 줄에 한 명)', 'members', team.members.join('\n'), { rows: 3, maxLength: LIMITS.members * (LIMITS.member + 1) })
+  field(el, form, '프로젝트 결과물 링크', 'projectUrl', team.projectUrl, { type: 'url', maxLength: LIMITS.url })
+  if (includeGitHub) {
+    field(el, form, 'GitHub 저장소 주소', 'githubUrl', team.githubUrl ?? '', { type: 'url', maxLength: GITHUB_URL_MAX })
+  }
+  return coverField(el, form, team, onCoverChange)
+}
+
 function projectForm(el, team, save) {
   const details = el('details', 'project-form-panel')
   details.open = true
   details.append(el('summary', '', '프로젝트 정보 수정'))
   const form = el('form', 'project-form')
-  field(el, form, '프로젝트 제목', 'title', team.title, { required: true, maxLength: LIMITS.title })
-  field(el, form, '프로젝트 소개', 'description', team.description, { rows: 6, maxLength: LIMITS.description })
-  field(el, form, '팀 구성원 (한 줄에 한 명)', 'members', team.members.join('\n'), { rows: 3, maxLength: LIMITS.members * (LIMITS.member + 1) })
-  field(el, form, '프로젝트 결과물 링크', 'projectUrl', team.projectUrl, { type: 'url', maxLength: LIMITS.url })
-  field(el, form, 'GitHub 저장소 주소', 'githubUrl', team.githubUrl ?? '', { type: 'url', maxLength: GITHUB_URL_MAX })
-  const cover = coverField(el, form, team)
+  const cover = projectInputs(el, form, team)
   form.append(submitButton(el, '프로젝트 정보 저장'))
   handleSave(form, feedback(el, form), async data => {
     const captured = await cover.capture()
@@ -276,7 +285,7 @@ export function projectControls(el, team, backend, onSaved) {
     session.replaceChildren(el('p', 'form-help', admin ? '관리자로 편집 중' : '팀원으로 편집 중'), logout)
     if (admin) {
       const dashboard = el('a', 'project-action secondary', '전체 팀 관리')
-      dashboard.href = 'admin.html?v=2026-10'
+      dashboard.href = 'admin.html?v=2026-11'
       session.append(dashboard)
     }
 

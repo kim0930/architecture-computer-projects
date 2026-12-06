@@ -26,7 +26,7 @@ export async function connectArchive() {
     } catch {
       throw Object.assign(new Error('저장 서비스에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.'), { code: 'unavailable' })
     }
-    if (!data.ok) throw Object.assign(new Error(data.message), { code: data.code })
+    if (!data.ok) throw Object.assign(new Error(data.message), { code: data.code, teamId: data.teamId })
     return data
   }
 
@@ -46,6 +46,9 @@ export async function connectArchive() {
     },
     async saveAccess(id, token, revision, enabled, code) {
       return (await api({ action: 'access', id, token, revision, enabled, code })).access
+    },
+    async saveProjects(token, changes) {
+      return (await api({ action: 'projectBatch', token, changes })).projects
     },
     async saveProject(team, token, action, fields) {
       const { project, githubUrl } = await api({ action, id: team.id, token, revision: team.liveRevision ?? 0, fields })
