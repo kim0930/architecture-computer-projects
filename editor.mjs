@@ -1,5 +1,24 @@
 import { CODE_SUBMISSION, PPT_SUBMISSION, LIMITS } from './project-rules.mjs'
-import { mergeProject, projectFields, submissionFields } from './project-data.mjs?v=2026-6'
+import { mergeProject, projectFields, submissionFields } from './project-data.mjs?v=2026-7'
+
+export const ADMIN_SESSION_KEY = 'architectureArchive:admin'
+
+export function readEditToken(key) {
+  try {
+    return sessionStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+export function keepEditToken(key, value) {
+  try {
+    if (value) sessionStorage.setItem(key, value)
+    else sessionStorage.removeItem(key)
+  } catch {
+    // The active editor stays usable in browsers that block session storage.
+  }
+}
 
 function field(el, form, label, name, value, { rows, type = 'text', maxLength, options, required = false } = {}) {
   const wrapper = el('label', 'project-field')
@@ -92,11 +111,11 @@ function submissionForm(el, team, save) {
   return details
 }
 
-function newTeamCode() {
+export function newTeamCode() {
   return Array.from(crypto.getRandomValues(new Uint8Array(24)), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
-function showTeamCode(el, panel, code, status) {
+export function showTeamCode(el, panel, code, status) {
   const label = el('label', 'project-field', '팀 편집 코드')
   const value = el('input')
   value.readOnly = true
@@ -166,28 +185,14 @@ export function projectControls(el, team, backend, onSaved) {
   }
 
   let current = team
-  const adminStorage = 'architectureArchive:admin'
   const teamStorage = 'architectureArchive:editor:' + team.id
 
-  function remember(key, value) {
-    try {
-      if (value) sessionStorage.setItem(key, value)
-      else sessionStorage.removeItem(key)
-    } catch {
-      // A browser can block storage. The active editor stays usable in this tab.
-    }
-  }
-
   function lastSession() {
-    try {
-      for (const key of [adminStorage, teamStorage]) {
-        const token = sessionStorage.getItem(key)
-        if (token) return { key, token }
-      }
-      return null
-    } catch {
-      return null
+    for (const key of [ADMIN_SESSION_KEY, teamStorage]) {
+      const token = readEditToken(key)
+      if (token) return { key, token }
     }
+    return null
   }
 
   function signedOut(notice = '') {
@@ -210,15 +215,20 @@ export function projectControls(el, team, backend, onSaved) {
     const { role, access } = await backend.getSession(team.id, token)
     if (role !== 'admin' && role !== 'editor') throw new Error('페이지를 새로고침한 뒤 다시 로그인해 주세요.')
     const admin = role === 'admin'
-    const storageKey = admin ? adminStorage : teamStorage
-    remember(storageKey, token)
+    const storageKey = admin ? ADMIN_SESSION_KEY : teamStorage
+    keepEditToken(storageKey, token)
     const logout = el('button', 'project-action secondary', '편집 종료')
     logout.type = 'button'
     logout.addEventListener('click', () => {
-      remember(storageKey, '')
+      keepEditToken(storageKey, '')
       signedOut()
     })
     session.replaceChildren(el('p', 'form-help', admin ? '관리자로 편집 중' : '팀원으로 편집 중'), logout)
+    if (admin) {
+      const dashboard = el('a', 'project-action secondary', '전체 팀 관리')
+      dashboard.href = 'admin.html?v=2026-7'
+      session.append(dashboard)
+    }
 
     const save = async (action, fields) => {
       const updated = await backend.saveProject(current, token, action, fields)
@@ -235,7 +245,7 @@ export function projectControls(el, team, backend, onSaved) {
   if (saved) {
     session.append(el('p', 'form-help', '이 팀의 편집 권한을 확인하는 중…'))
     signedIn(saved.token).catch(error => {
-      if (error.code === 'forbidden') remember(saved.key, '')
+      if (error.code === 'forbidden') keepEditToken(saved.key, '')
       signedOut(messageFor(error))
     })
   } else {

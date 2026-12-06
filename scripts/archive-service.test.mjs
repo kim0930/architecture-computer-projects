@@ -110,6 +110,27 @@ test('submission records contain only administrator-set status values', () => {
   assert.equal(JSON.stringify(site.get()).includes('do not store'), false)
 })
 
+test('only the administrator receives dashboard data for all teams, without any credentials', () => {
+  const site = fixture()
+  site.post({ action: 'access', revision: 0, enabled: true, code: teamCode })
+  site.post({
+    action: 'submission', revision: 0,
+    fields: { codeSubmission: 'github', pptSubmission: 'submitted' },
+  })
+  assert.equal(site.post({ action: 'dashboard' }, teamCode).code, 'forbidden')
+  assert.equal(site.post({ action: 'dashboard' }, invalidKey).code, 'forbidden')
+  const response = site.post({ action: 'dashboard' })
+  assert.equal(response.teams.length, 18)
+  assert.deepEqual(response.teams.find(team => team.id === id), {
+    id, codeSubmission: 'github', pptSubmission: 'submitted', access: { enabled: true, revision: 1 },
+  })
+  assert.deepEqual(response.teams.find(team => team.id === 'team-18').access, { enabled: false, revision: 0 })
+  const serialized = JSON.stringify(response)
+  assert.ok(!serialized.includes(site.admin) && !serialized.includes(teamCode) && !serialized.includes('editHash'))
+  site.post({ action: 'access', revision: 1, enabled: false })
+  assert.deepEqual(site.post({ action: 'dashboard' }).teams.find(team => team.id === id).access, { enabled: false, revision: 2 })
+})
+
 test('invalid links leave the selected project unchanged', () => {
   const site = fixture()
   const result = site.post({ action: 'project', revision: 0, fields: { ...teamFields, projectUrl: 'javascript:alert(1)' } })

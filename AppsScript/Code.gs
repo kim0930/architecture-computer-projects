@@ -39,7 +39,9 @@ function doPost(event) {
       fail_('invalid', '요청 내용을 읽을 수 없습니다.');
     }
     const properties = PropertiesService.getScriptProperties();
-    if (request && request.action === 'session') return json_({ ok: true, ...dispatch_(request, properties) });
+    if (request && ['session', 'dashboard'].includes(request.action)) {
+      return json_({ ok: true, ...dispatch_(request, properties) });
+    }
     const lock = LockService.getScriptLock();
     lock.waitLock(5000);
     try {
@@ -53,13 +55,25 @@ function doPost(event) {
 }
 
 function dispatch_(request, properties) {
-  if (!request || !ARCHIVE_TEAMS.includes(request.id)) fail_('invalid', '프로젝트가 올바르지 않습니다.');
+  if (!request || typeof request !== 'object') fail_('invalid', '요청 내용을 확인해 주세요.');
   const adminCode = properties.getProperty(ADMIN_CODE_PROPERTY);
   if (typeof request.token !== 'string' || !/^(?:[a-f0-9]{64}|[a-f0-9]{48})$/.test(request.token)) {
     fail_('forbidden', '관리자 키 또는 이 팀의 편집 코드를 확인해 주세요.');
   }
-  const record = recordFrom_(properties.getProperty(request.id));
   const admin = !!adminCode && equal_(adminCode, request.token);
+  if (request.action === 'dashboard') {
+    if (!admin) fail_('forbidden', '관리자 키가 올바르지 않습니다.');
+    const values = properties.getProperties();
+    return {
+      teams: ARCHIVE_TEAMS.map(id => {
+        const record = recordFrom_(values[id]);
+        const { title, codeSubmission, pptSubmission } = record.project;
+        return { id, title, codeSubmission, pptSubmission, access: accessState_(record) };
+      }),
+    };
+  }
+  if (!ARCHIVE_TEAMS.includes(request.id)) fail_('invalid', '프로젝트가 올바르지 않습니다.');
+  const record = recordFrom_(properties.getProperty(request.id));
   const editor = !admin && teamEditingOpen_(record) && /^[a-f0-9]{48}$/.test(request.token)
     && equal_(record.editHash, hash_(request.token));
   if (!admin && !editor) fail_('forbidden', '이 팀의 편집 코드가 올바르지 않거나 만료되었습니다.');

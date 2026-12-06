@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f4ef">
+  <meta name="robots" content="noindex">
+  <title>관리자 대시보드 | 건축컴퓨터프로그램</title>
+  <link rel="stylesheet" href="styles.css?v=2026-7">
+  <script type="module" src="admin.mjs?v=2026-7"></script>
+</head>
+<body>
+  <a class="skip" href="#admin-main">관리 화면 바로가기</a>
+  <header class="site-header wrap">
+    <a class="identity" href="./" aria-label="프로젝트 모음 홈">
+      <span class="identity-mark" aria-hidden="true">A<span>.</span></span>
+      <span><strong>서울과학기술대학교</strong><small>건축학부 건축공학전공</small></span>
+    </a>
+    <nav class="site-navigation" aria-label="주 메뉴">
+      <a class="nav-link" href="./#projects">팀 프로젝트</a>
+      <a class="nav-link" href="admin.html?v=2026-7" aria-current="page">관리자</a>
+    </nav>
+  </header>
+  <main class="wrap admin-main" id="admin-main">
+    <div class="dashboard-header">
+      <h1>관리자 대시보드</h1>
+      <button type="button" id="admin-logout" class="project-action secondary" hidden>로그아웃</button>
+    </div>
+    <div id="admin-content"><p role="status" class="form-help">관리자 화면을 불러오는 중입니다.</p></div>
+    <noscript><p class="form-help">관리자 화면을 열려면 JavaScript를 활성화해 주세요.</p></noscript>
+  </main>
+</body>
+</html>
