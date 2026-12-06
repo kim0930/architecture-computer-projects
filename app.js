@@ -1,11 +1,11 @@
-import { projectControls } from './editor.mjs?v=2026-8';
-import { CODE_SUBMISSION, PPT_SUBMISSION, projectUrl } from './project-rules.mjs';
-import { mergeProject } from './project-data.mjs?v=2026-8';
-import { connectArchive } from './archive-backend.mjs?v=2026-8';
+import { projectControls } from './editor.mjs?v=2026-9';
+import { coverSource, projectUrl } from './project-rules.mjs?v=2026-9';
+import { mergeProject } from './project-data.mjs?v=2026-9';
+import { connectArchive } from './archive-backend.mjs?v=2026-9';
 
 async function renderArchive() {
   'use strict';
-  const response = await fetch('./projects.json?v=2026-8', { cache: 'no-cache' });
+  const response = await fetch('./projects.json?v=2026-9', { cache: 'no-cache' });
   if (!response.ok) throw new Error('Could not load projects.json');
   const { course, teams } = await response.json();
   const classNames = { front: '앞반', back: '뒷반' };
@@ -18,7 +18,7 @@ async function renderArchive() {
   }
   const formatNumber = (team) => String(team.number ?? '').padStart(2, '0');
   const teamTitle = (team) => team.title?.trim() || '프로젝트명 입력 예정';
-  const teamHref = (team) => `team.html?id=${encodeURIComponent(team.id)}&v=2026-8`;
+  const teamHref = (team) => `team.html?id=${encodeURIComponent(team.id)}&v=2026-9`;
   // Illustrative, original vector drawings. They do not represent actual student submissions.
   const drawings = [
     `<g stroke-linejoin="round"><path d="M68 103 142 60 226 108 152 151Z" fill="#d1dac9"/><path d="M68 103V117L152 165 226 122V108M152 151V165"/><path d="M97 87V48L142 22 187 48V96L142 122Z" fill="#f1f3e9"/><path d="M97 48 142 74 187 48M142 74V122M97 68 142 94 187 68M119 61V100M164 61V109"/><path d="M142 74 164 61V109L142 122Z" fill="#c3f06a"/></g>`,
@@ -41,7 +41,7 @@ async function renderArchive() {
     return box;
   }
   function graphic(team, decorative = true) {
-    const url = projectUrl(team.imageUrl, true);
+    const url = coverSource(team);
     if (!url) return drawing(team);
     const box = el('div', 'card-graphic');
     const image = el('img');
@@ -55,12 +55,7 @@ async function renderArchive() {
   }
   function submissionStatus(team) {
     const row = el('div', 'submission-status');
-    const code = CODE_SUBMISSION[team.codeSubmission] || CODE_SUBMISSION.unknown;
-    const ppt = PPT_SUBMISSION[team.pptSubmission] || PPT_SUBMISSION.unknown;
-    row.append(
-      el('span', ['github', 'folder'].includes(team.codeSubmission) ? 'submitted' : '', `코드 · ${code}`),
-      el('span', team.pptSubmission === 'submitted' ? 'submitted' : '', `PPT · ${ppt}`),
-    );
+    row.append(el('span', team.githubSubmitted ? 'submitted' : '', `GitHub 주소 · ${team.githubSubmitted ? '제출' : '미제출'}`));
     return row;
   }
   document.querySelectorAll('[data-course]').forEach(node => {
@@ -93,13 +88,15 @@ async function renderArchive() {
       card.append(top,graphic(team),body);
       return card;
   }
-  function teamDescription(team) {
+  function teamDescription(team, editButton) {
     document.title = `TEAM ${formatNumber(team)} · ${teamTitle(team)} | ${course.course || '건축컴퓨터프로그램'}`;
     const hero = el('section','team-hero');
     const copy = el('div');
+    const titleRow = el('div', 'team-title-row');
+    titleRow.append(el('h1', '', teamTitle(team)), editButton);
     copy.append(
-      el('p', 'eyebrow', `${classNames[team.section]} · TEAM ${formatNumber(team)}${team.sample ? ' · 예시' : ''}`),
-      el('h1', '', teamTitle(team)),
+      el('p', 'team-identity', `${classNames[team.section]} ${team.number}팀${team.sample ? ' · 예시' : ''}`),
+      titleRow,
       el('p', 'team-context', `${course.term} · ${course.course} · ${course.grade}`),
     );
     hero.append(copy,graphic(team, false));
@@ -141,11 +138,32 @@ async function renderArchive() {
       return;
     }
 
-    const readView = el('div');
-    const showData = project => readView.replaceChildren(...teamDescription(project));
+    const heroView = el('div');
+    const detailView = el('div');
+    const editing = el('div', 'team-edit-panel');
+    editing.id = 'team-edit-panel';
+    editing.hidden = true;
+    editing.append(el('p', 'form-help', '편집 기능을 불러오는 중입니다.'));
+    const edit = el('button', 'project-action secondary team-edit-button', '편집');
+    edit.type = 'button';
+    edit.setAttribute('aria-controls', editing.id);
+    const toggleEdit = () => {
+      edit.setAttribute('aria-expanded', String(!editing.hidden));
+      edit.textContent = editing.hidden ? '편집' : '편집 접기';
+    };
+    edit.addEventListener('click', () => {
+      editing.hidden = !editing.hidden;
+      toggleEdit();
+      if (!editing.hidden) editing.querySelector('input[type="password"]')?.focus({ preventScroll: true });
+    });
+    toggleEdit();
+    const showData = project => {
+      const [hero, detail] = teamDescription(project, edit);
+      heroView.replaceChildren(hero);
+      detailView.replaceChildren(detail);
+    };
     showData(team);
-    const editing = el('div');
-    content.append(readView, editing);
+    content.append(heroView, editing, detailView);
     const nav = el('nav','team-navigation');nav.setAttribute('aria-label','이전 및 다음 팀');
     const classmates = teams.filter(item => item.section === team.section);
     const position = classmates.indexOf(team);

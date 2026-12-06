@@ -1,6 +1,6 @@
 export const LIMITS = { title: 120, description: 2400, members: 20, member: 70, url: 1200 }
-export const CODE_SUBMISSION = { unknown: '미확인', none: '미제출', github: 'GitHub', folder: '코드 폴더' }
-export const PPT_SUBMISSION = { unknown: '미확인', none: '미제출', submitted: '제출' }
+export const GITHUB_URL_MAX = 500
+export const COVER_DATA_LIMIT = 18000
 
 export function projectUrl(value, image = false) {
   if (typeof value !== 'string' || !value.trim() || value.length > LIMITS.url) return ''
@@ -12,5 +12,12 @@ export function projectUrl(value, image = false) {
     return ''
   }
   return ''
+}
+
+export function coverSource(team) {
+  const data = team.imageData
+  if (typeof data === 'string' && data.length <= COVER_DATA_LIMIT
+    && /^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(data)) return data
+  return projectUrl(team.imageUrl, true)
 }
 

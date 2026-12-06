@@ -9,8 +9,6 @@
   },
   "teams": [
     {
-      "codeSubmission": "unknown",
-      "pptSubmission": "unknown",
       "id": "team-01",
       "number": 1,
       "title": "건축 공간의 시각화",
@@ -20,11 +18,10 @@
       "graphic": 0,
       "section": "front",
       "imageUrl": "",
-      "sample": true
+      "sample": true,
+      "githubSubmitted": false
     },
     {
-      "codeSubmission": "unknown",
-      "pptSubmission": "unknown",
       "id": "team-02",
       "number": 2,
       "title": "디지털 건축 모델링",
@@ -34,11 +31,10 @@
       "graphic": 1,
       "section": "front",
       "imageUrl": "",
-      "sample": true
+      "sample": true,
+      "githubSubmitted": false
     },
     {
-      "codeSubmission": "unknown",
-      "pptSubmission": "unknown",
       "id": "team-03",
       "number": 3,
       "title": "건축 데이터 분석",
@@ -48,11 +44,10 @@
       "graphic": 2,
       "section": "front",
       "imageUrl": "",
-      "sample": true
+      "sample": true,
+      "githubSubmitted": false
     },
     {
-      "codeSubmission": "unknown",
-      "pptSubmission": "unknown",
       "id": "team-04",
       "number": 4,
       "title": "건축 공간 탐색",
@@ -62,7 +57,8 @@
       "graphic": 3,
       "section": "front",
       "imageUrl": "",
-      "sample": true
+      "sample": true,
+      "githubSubmitted": false
     },
     {
       "id": "team-09",
@@ -74,9 +70,8 @@
       "projectUrl": "",
       "imageUrl": "",
       "graphic": 4,
-      "codeSubmission": "unknown",
-      "pptSubmission": "unknown",
-      "sample": false
+      "sample": false,
+      "githubSubmitted": false
     },
     {
       "id": "team-10",
@@ -88,9 +83,8 @@
       "projectUrl": "",
       "imageUrl": "",
       "graphic": 5,
-      "codeSubmission": "unknown",
-      "pptSubmission": "unknown",
-      "sample": false
+      "sample": false,
+      "githubSubmitted": false
     },
     {
       "id": "team-11",
@@ -102,9 +96,8 @@
       "projectUrl": "",
       "imageUrl": "",
       "graphic": 6,
-      "codeSubmission": "unknown",
-      "pptSubmission": "unknown",
-      "sample": false
+      "sample": false,
+      "githubSubmitted": false
     },
     {
       "id": "team-12",
@@ -116,9 +109,8 @@
       "projectUrl": "",
       "imageUrl": "",
       "graphic": 7,
-      "codeSubmission": "unknown",
-      "pptSubmission": "unknown",
-      "sample": false
+      "sample": false,
+      "githubSubmitted": false
     },
     {
       "id": "team-13",
@@ -130,9 +122,8 @@
       "projectUrl": "",
       "imageUrl": "",
       "graphic": 0,
-      "codeSubmission": "unknown",
-      "pptSubmission": "unknown",
-      "sample": false
+      "sample": false,
+      "githubSubmitted": false
     },
     {
       "id": "team-14",
@@ -144,9 +135,8 @@
       "projectUrl": "",
       "imageUrl": "",
       "graphic": 0,
-      "codeSubmission": "unknown",
-      "pptSubmission": "unknown",
-      "sample": false
+      "sample": false,
+      "githubSubmitted": false
     },
     {
       "id": "team-15",
@@ -158,9 +148,8 @@
       "projectUrl": "",
       "imageUrl": "",
       "graphic": 1,
-      "codeSubmission": "unknown",
-      "pptSubmission": "unknown",
-      "sample": false
+      "sample": false,
+      "githubSubmitted": false
     },
     {
       "id": "team-16",
@@ -172,9 +161,8 @@
       "projectUrl": "",
       "imageUrl": "",
       "graphic": 2,
-      "codeSubmission": "unknown",
-      "pptSubmission": "unknown",
-      "sample": false
+      "sample": false,
+      "githubSubmitted": false
     },
     {
       "id": "team-17",
@@ -186,13 +174,10 @@
       "projectUrl": "",
       "imageUrl": "",
       "graphic": 3,
-      "codeSubmission": "unknown",
-      "pptSubmission": "unknown",
-      "sample": false
+      "sample": false,
+      "githubSubmitted": false
     },
     {
-      "codeSubmission": "unknown",
-      "pptSubmission": "unknown",
       "id": "team-05",
       "number": 5,
       "title": "건축 설계 도구",
@@ -202,11 +187,10 @@
       "graphic": 4,
       "section": "back",
       "imageUrl": "",
-      "sample": true
+      "sample": true,
+      "githubSubmitted": false
     },
     {
-      "codeSubmission": "unknown",
-      "pptSubmission": "unknown",
       "id": "team-06",
       "number": 6,
       "title": "건축 환경 시뮬레이션",
@@ -216,11 +200,10 @@
       "graphic": 5,
       "section": "back",
       "imageUrl": "",
-      "sample": true
+      "sample": true,
+      "githubSubmitted": false
     },
     {
-      "codeSubmission": "unknown",
-      "pptSubmission": "unknown",
       "id": "team-07",
       "number": 7,
       "title": "인터랙티브 건축 콘텐츠",
@@ -230,11 +213,10 @@
       "graphic": 6,
       "section": "back",
       "imageUrl": "",
-      "sample": true
+      "sample": true,
+      "githubSubmitted": false
     },
     {
-      "codeSubmission": "unknown",
-      "pptSubmission": "unknown",
       "id": "team-08",
       "number": 8,
       "title": "디지털 건축 아카이브",
@@ -244,7 +226,8 @@
       "graphic": 7,
       "section": "back",
       "imageUrl": "",
-      "sample": true
+      "sample": true,
+      "githubSubmitted": false
     },
     {
       "id": "team-18",
@@ -256,9 +239,8 @@
       "projectUrl": "",
       "imageUrl": "",
       "graphic": 0,
-      "codeSubmission": "unknown",
-      "pptSubmission": "unknown",
-      "sample": false
+      "sample": false,
+      "githubSubmitted": false
     }
   ]
 }

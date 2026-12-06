@@ -9,6 +9,7 @@ const id = 'team-01'
 const invalidKey = 'ab'.repeat(32)
 const teamCode = 'cd'.repeat(24)
 const newCode = 'ef'.repeat(24)
+const githubUrl = 'https://github.com/example/private-course-project'
 const teamFields = {
   title: '건축 팀 프로젝트', description: '소개', members: '팀원 1\n팀원 2',
   projectUrl: 'https://example.com/project', imageUrl: 'https://example.com/photo.png',
@@ -20,6 +21,7 @@ function fixture() {
     getProperty: key => store.get(key) ?? null,
     getProperties: () => Object.fromEntries(store),
     setProperty: (key, value) => store.set(key, value),
+    setProperties: values => Object.entries(values).forEach(([key, value]) => store.set(key, value)),
   }
   const globals = {
     PropertiesService: { getScriptProperties: () => props },
@@ -30,6 +32,7 @@ function fixture() {
       DigestAlgorithm: { SHA_256: 'sha256' },
       Charset: { UTF_8: 'utf8' },
       newBlob: value => ({ getBytes: () => Buffer.from(value) }),
+      base64Decode: value => Array.from(Buffer.from(value, 'base64')),
     },
     ContentService: { createTextOutput: value => ({ setMimeType: () => JSON.parse(value) }), MimeType: { JSON: 'json' } },
   }
@@ -67,7 +70,7 @@ test('the administrator can publish all fields for the last team and stale write
   const site = fixture()
   const id = 'team-18'
   assert.deepEqual(site.post({ action: 'project', id, revision: 0, fields: teamFields }).project, {
-    ...teamFields, sample: false, revision: 1,
+    ...teamFields, sample: false, githubSubmitted: false, imageData: '', revision: 1,
   })
   assert.equal(site.post({ action: 'project', id, revision: 0, fields: teamFields }).code, 'conflict')
   assert.equal(site.get().projects[id].title, teamFields.title)
@@ -77,7 +80,7 @@ test('the administrator can publish all fields for the last team and stale write
 test('a code saves only its own team, and replacement invalidates the old code', () => {
   const site = fixture()
   assert.equal(site.post({ action: 'access', revision: 0, enabled: true, code: teamCode }).ok, true)
-  assert.deepEqual(site.post({ action: 'session' }, teamCode), { ok: true, role: 'editor' })
+  assert.deepEqual(site.post({ action: 'session' }, teamCode), { ok: true, role: 'editor', githubUrl: '' })
   assert.equal(site.post({ action: 'session', id: 'team-02' }, teamCode).code, 'forbidden')
   assert.equal(site.post({ action: 'project', id: 'team-02', revision: 0, fields: teamFields }, teamCode).code, 'forbidden')
   assert.equal(site.post({ action: 'access', revision: 1, enabled: false }, teamCode).code, 'forbidden')
@@ -98,37 +101,63 @@ test('a previously opened project without a team code still needs admin authoriz
   assert.equal(site.post({ action: 'project', revision: 4, fields: teamFields }).ok, true)
 })
 
-test('submission records contain only administrator-set status values', () => {
+test('GitHub address submission exposes only the status on public reads', () => {
   const site = fixture()
   site.post({ action: 'access', revision: 0, enabled: true, code: teamCode })
-  const request = { action: 'submission', revision: 0, fields: {
-    codeSubmission: 'folder', pptSubmission: 'submitted', codeFile: 'do not store', pptFile: 'do not store',
-  } }
+  const request = { action: 'githubSubmission', revision: 0, fields: { githubUrl, codeFile: 'do not store', pptFile: 'do not store' } }
   assert.equal(site.post(request, invalidKey).code, 'forbidden')
   assert.equal(site.post(request, teamCode).code, 'forbidden')
-  assert.deepEqual(site.post(request).project, { codeSubmission: 'folder', pptSubmission: 'submitted', revision: 1 })
-  assert.equal(JSON.stringify(site.get()).includes('do not store'), false)
+  assert.deepEqual(site.post(request).project, { githubSubmitted: true, revision: 1 })
+  assert.equal(site.post({ action: 'session' }, teamCode).githubUrl, githubUrl)
+  assert.equal(site.post({ action: 'session', id: 'team-02' }, teamCode).code, 'forbidden')
+  assert.equal(site.get().projects[id].githubSubmitted, true)
+  assert.ok(!JSON.stringify(site.get()).includes(githubUrl) && !site.store.get(id).includes('do not store'))
+  assert.equal(site.post({ action: 'project', revision: 1, fields: { ...teamFields, githubUrl: '' } }, teamCode).ok, true)
+  assert.equal(site.get().projects[id].githubSubmitted, false)
 })
 
 test('only the administrator receives dashboard data for all teams, without any credentials', () => {
   const site = fixture()
   site.post({ action: 'access', revision: 0, enabled: true, code: teamCode })
   site.post({
-    action: 'submission', revision: 0,
-    fields: { codeSubmission: 'github', pptSubmission: 'submitted' },
+    action: 'githubSubmission', revision: 0, fields: { githubUrl },
   })
   assert.equal(site.post({ action: 'dashboard' }, teamCode).code, 'forbidden')
   assert.equal(site.post({ action: 'dashboard' }, invalidKey).code, 'forbidden')
   const response = site.post({ action: 'dashboard' })
   assert.equal(response.teams.length, 18)
   assert.deepEqual(response.teams.find(team => team.id === id), {
-    id, codeSubmission: 'github', pptSubmission: 'submitted', access: { enabled: true, revision: 1 },
+    id, githubUrl, liveRevision: 1, access: { enabled: true, revision: 1 },
   })
   assert.deepEqual(response.teams.find(team => team.id === 'team-18').access, { enabled: false, revision: 0 })
   const serialized = JSON.stringify(response)
   assert.ok(!serialized.includes(site.admin) && !serialized.includes(teamCode) && !serialized.includes('editHash'))
   site.post({ action: 'access', revision: 1, enabled: false })
   assert.deepEqual(site.post({ action: 'dashboard' }).teams.find(team => team.id === id).access, { enabled: false, revision: 2 })
+})
+
+test('a representative file is read back by team, survives text edits, and can be removed', () => {
+  const site = fixture()
+  const bytes = Buffer.alloc(9500)
+  bytes.write('RIFF')
+  bytes.write('WEBP', 8)
+  const coverImage = 'data:image/webp;base64,' + bytes.toString('base64')
+  assert.equal(site.post({ action: 'project', revision: 0, fields: { ...teamFields, coverImage } }).project.imageData, coverImage)
+  for (let i = 0; i < 3; i++) assert.ok(site.store.get('cover:' + id + ':' + i).length <= 6000)
+  assert.equal(site.post({ action: 'project', revision: 1, fields: teamFields }).project.imageData, coverImage)
+  assert.equal(site.get({parameter:{id}}).projects[id].imageData, coverImage)
+  assert.deepEqual(site.get({parameter:{id:'team-02'}}).projects, {})
+  assert.equal(site.post({ action: 'project', revision: 2, fields: { ...teamFields, coverImage: null } }).project.imageData, '')
+  assert.equal(site.get().projects[id].imageUrl, '')
+  assert.equal(site.store.get('cover:' + id + ':0'), '')
+})
+
+test('invalid image or GitHub address does not partly update a project', () => {
+  const site = fixture()
+  const invalidImage = 'data:image/webp;base64,' + Buffer.from('not an image').toString('base64')
+  assert.equal(site.post({ action: 'project', revision: 0, fields: { ...teamFields, githubUrl, coverImage: invalidImage } }).code, 'invalid')
+  assert.equal(site.post({ action: 'githubSubmission', revision: 0, fields: { githubUrl: 'https://github.com.evil.example/user/repo' } }).code, 'invalid')
+  assert.deepEqual(site.get().projects, {})
 })
 
 test('invalid links leave the selected project unchanged', () => {

@@ -1,5 +1,6 @@
-import { CODE_SUBMISSION, PPT_SUBMISSION, LIMITS } from './project-rules.mjs'
-import { mergeProject, projectFields, submissionFields } from './project-data.mjs?v=2026-8'
+import { GITHUB_URL_MAX, LIMITS, coverSource } from './project-rules.mjs?v=2026-9'
+import { mergeProject, projectFields } from './project-data.mjs?v=2026-9'
+import { compressCover } from './cover-image.mjs?v=2026-9'
 
 export const ADMIN_SESSION_KEY = 'architectureArchive:admin'
 
@@ -20,16 +21,10 @@ export function keepEditToken(key, value) {
   }
 }
 
-function field(el, form, label, name, value, { rows, type = 'text', maxLength, options, required = false } = {}) {
+function field(el, form, label, name, value, { rows, type = 'text', maxLength, required = false } = {}) {
   const wrapper = el('label', 'project-field')
-  const input = el(options ? 'select' : rows ? 'textarea' : 'input')
-  if (options) {
-    for (const [key, text] of Object.entries(options)) {
-      const choice = el('option', '', text)
-      choice.value = key
-      input.append(choice)
-    }
-  } else if (rows) {
+  const input = el(rows ? 'textarea' : 'input')
+  if (rows) {
     input.rows = rows
   } else {
     input.type = type
@@ -77,6 +72,73 @@ function submitButton(el, label, secondary = false) {
   return button
 }
 
+function coverField(el, form, team) {
+  let choice
+  let saved = coverSource(team)
+  const label = el('label', 'project-field', '대표 이미지 파일')
+  const input = el('input')
+  input.type = 'file'
+  input.accept = 'image/jpeg,image/png,image/webp,image/gif,image/avif'
+  label.append(input)
+  const preview = el('img', 'cover-preview')
+  preview.alt = '대표 이미지 미리보기'
+  const remove = el('button', 'project-action secondary', '대표 이미지 제거')
+  remove.type = 'button'
+  const status = el('p', 'request-status')
+  status.setAttribute('role', 'status')
+
+  function show(source) {
+    if (source) preview.src = source
+    else preview.removeAttribute('src')
+    preview.hidden = remove.hidden = !source
+  }
+
+  input.addEventListener('change', () => {
+    const file = input.files[0]
+    if (!file) return
+    const pending = compressCover(file).then(data => ({ data }), error => ({ error }))
+    choice = pending
+    status.textContent = '이미지를 준비하는 중…'
+    const local = URL.createObjectURL(file)
+    const revoke = () => URL.revokeObjectURL(local)
+    preview.addEventListener('load', revoke, { once: true })
+    preview.addEventListener('error', revoke, { once: true })
+    show(local)
+    pending.then(result => {
+      if (choice !== pending) return
+      status.textContent = result.error?.message || ''
+      show(result.data || saved)
+    })
+  })
+  remove.addEventListener('click', () => {
+    choice = null
+    input.value = ''
+    status.textContent = ''
+    show('')
+  })
+  form.append(label, el('p', 'form-help', '24MB 이하의 이미지 파일을 선택하세요. 업로드할 때 웹용으로 자동 압축됩니다.'), status, preview, remove)
+  show(saved)
+
+  return {
+    async capture() {
+      const pending = choice
+      if (pending === undefined) return { pending, fields: {} }
+      if (pending === null) return { pending, fields: { coverImage: null } }
+      const { data, error } = await pending
+      if (error) throw error
+      return { pending, fields: { coverImage: data } }
+    },
+    saved(project, pending) {
+      saved = coverSource(project)
+      if (choice === pending) {
+        choice = undefined
+        input.value = ''
+        show(saved)
+      }
+    },
+  }
+}
+
 function projectForm(el, team, save) {
   const details = el('details', 'project-form-panel')
   details.open = true
@@ -86,26 +148,14 @@ function projectForm(el, team, save) {
   field(el, form, '프로젝트 소개', 'description', team.description, { rows: 6, maxLength: LIMITS.description })
   field(el, form, '팀 구성원 (한 줄에 한 명)', 'members', team.members.join('\n'), { rows: 3, maxLength: LIMITS.members * (LIMITS.member + 1) })
   field(el, form, '프로젝트 결과물 링크', 'projectUrl', team.projectUrl, { type: 'url', maxLength: LIMITS.url })
-  field(el, form, '대표 이미지 링크 (HTTPS)', 'imageUrl', team.imageUrl, { type: 'url', maxLength: LIMITS.url })
+  field(el, form, 'GitHub 저장소 주소', 'githubUrl', team.githubUrl ?? '', { type: 'url', maxLength: GITHUB_URL_MAX })
+  const cover = coverField(el, form, team)
   form.append(submitButton(el, '프로젝트 정보 저장'))
   handleSave(form, feedback(el, form), async data => {
-    await save('project', projectFields(data))
+    const captured = await cover.capture()
+    const saved = await save('project', { ...projectFields(data), ...captured.fields })
+    cover.saved(saved, captured.pending)
     return '프로젝트 정보를 저장했습니다.'
-  })
-  details.append(form)
-  return details
-}
-
-function submissionForm(el, team, save) {
-  const details = el('details', 'project-form-panel')
-  details.append(el('summary', '', '관리자 제출 상태 확인'))
-  const form = el('form', 'project-form')
-  field(el, form, '코드 제출 상태', 'codeSubmission', team.codeSubmission ?? 'unknown', { options: CODE_SUBMISSION })
-  field(el, form, 'PPT 제출 상태', 'pptSubmission', team.pptSubmission ?? 'unknown', { options: PPT_SUBMISSION })
-  form.append(submitButton(el, '제출 상태 저장'))
-  handleSave(form, feedback(el, form), async data => {
-    await save('submission', submissionFields(data))
-    return '제출 상태를 저장했습니다.'
   })
   details.append(form)
   return details
@@ -212,7 +262,7 @@ export function projectControls(el, team, backend, onSaved) {
   }
 
   async function signedIn(token) {
-    const { role, access } = await backend.getSession(team.id, token)
+    const { role, access, githubUrl } = await backend.getSession(team.id, token)
     if (role !== 'admin' && role !== 'editor') throw new Error('페이지를 새로고침한 뒤 다시 로그인해 주세요.')
     const admin = role === 'admin'
     const storageKey = admin ? ADMIN_SESSION_KEY : teamStorage
@@ -226,7 +276,7 @@ export function projectControls(el, team, backend, onSaved) {
     session.replaceChildren(el('p', 'form-help', admin ? '관리자로 편집 중' : '팀원으로 편집 중'), logout)
     if (admin) {
       const dashboard = el('a', 'project-action secondary', '전체 팀 관리')
-      dashboard.href = 'admin.html?v=2026-8'
+      dashboard.href = 'admin.html?v=2026-9'
       session.append(dashboard)
     }
 
@@ -234,11 +284,12 @@ export function projectControls(el, team, backend, onSaved) {
       const updated = await backend.saveProject(current, token, action, fields)
       current = mergeProject(current, updated)
       onSaved(current)
+      return current
     }
+    current = { ...current, githubUrl }
     view.replaceChildren()
     if (admin) view.append(accessForm(el, current, token, access, backend))
     view.append(projectForm(el, current, save))
-    if (admin) view.append(submissionForm(el, current, save))
   }
 
   const saved = lastSession()

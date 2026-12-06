@@ -3,7 +3,7 @@ import { archiveEndpoint } from './backend-config.mjs'
 export async function connectArchive() {
   if (!archiveEndpoint) return null
 
-  async function api(payload) {
+  async function api(payload, id) {
     const options = {
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
@@ -18,7 +18,9 @@ export async function connectArchive() {
     let response
     let data
     try {
-      response = await fetch(archiveEndpoint, options)
+      const url = new URL(archiveEndpoint)
+      if (id) url.searchParams.set('id', id)
+      response = await fetch(url, options)
       if (!response.ok) throw new Error('Request failed')
       data = await response.json()
     } catch {
@@ -33,21 +35,21 @@ export async function connectArchive() {
       return new Map(Object.entries((await api()).projects))
     },
     async readProject(id) {
-      return (await api()).projects[id]
+      return (await api(null, id)).projects[id]
     },
     async readDashboard(token) {
       return (await api({ action: 'dashboard', token })).teams
     },
     async getSession(id, token) {
-      const { role, access } = await api({ action: 'session', id, token })
-      return { role, access }
+      const { role, access, githubUrl } = await api({ action: 'session', id, token })
+      return { role, access, githubUrl }
     },
     async saveAccess(id, token, revision, enabled, code) {
       return (await api({ action: 'access', id, token, revision, enabled, code })).access
     },
     async saveProject(team, token, action, fields) {
-      const { project } = await api({ action, id: team.id, token, revision: team.liveRevision ?? 0, fields })
-      return project
+      const { project, githubUrl } = await api({ action, id: team.id, token, revision: team.liveRevision ?? 0, fields })
+      return { ...project, githubUrl }
     },
   }
 }
